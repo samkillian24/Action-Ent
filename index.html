@@ -846,7 +846,7 @@ function refresh(){
       .attr('stroke',isActive?'#ff4060':'#0a0c0d')
       .attr('stroke-width',isActive?2:0.5);
   });
-  if(activeState)renderList();
+  if(activeState||(appMode==='venue'))renderList();
   updateHeader();
 }
 
@@ -878,7 +878,9 @@ function clickState(code){
   document.getElementById('ps').value='';
   renderList();
   document.getElementById('panel').classList.add('open');
-  document.getElementById('back-btn').classList.add('visible');
+  const backBtn=document.getElementById('back-btn');
+  backBtn.textContent=appMode==='venue'?'← All Venues':'← Back to Map';
+  backBtn.classList.add('visible');
   hideTT();
 
   // Pre-warm geocode cache for all venues in this state (rate-limited)
@@ -894,6 +896,15 @@ function clickState(code){
 }
 
 function closePanel(){
+  if(appMode==='venue' && activeState){
+    // Return to all-venues view, keep panel open
+    activeState=null;
+    document.getElementById('back-btn').classList.remove('visible');
+    document.getElementById('ps').value='';
+    renderList();
+    refresh();
+    return;
+  }
   activeState=null;
   document.getElementById('panel').classList.remove('open');
   document.getElementById('back-btn').classList.remove('visible');
@@ -906,19 +917,25 @@ function fmtGuar(n){
 }
 
 function renderList(){
-  if(!activeState)return;
   const q=document.getElementById('ps').value.toLowerCase().trim();
-  let vens=getFiltered(activeState);
+  const showAll=!activeState;
+  let vens=getFiltered(activeState||null);
   if(q)vens=vens.filter(v=>
     v.venue.toLowerCase().includes(q)||v.city.toLowerCase().includes(q)||
+    v.state.toLowerCase().includes(q)||
     (v.buyerName||'').toLowerCase().includes(q)||(v.buyerCompany||'').toLowerCase().includes(q)||
     (v.buyerEmail||'').toLowerCase().includes(q));
 
-  // Sort by total shows descending, then venue name
-  vens.sort((a,b)=>b.totalShows-a.totalShows||a.venue.localeCompare(b.venue));
+  if(showAll){
+    vens.sort((a,b)=>a.state.localeCompare(b.state)||b.guaranteeMax-a.guaranteeMax||a.venue.localeCompare(b.venue));
+    document.getElementById('panel-title').textContent='All Venues';
+    document.getElementById('panel-meta').textContent=vens.length+' venue'+(vens.length!==1?'s':'');
+  } else {
+    vens.sort((a,b)=>b.totalShows-a.totalShows||a.venue.localeCompare(b.venue));
+    document.getElementById('panel-meta').textContent=
+      vens.length+' venue'+(vens.length!==1?'s':'')+' · '+(STATE_NAMES[activeState]||activeState);
+  }
 
-  document.getElementById('panel-meta').textContent=
-    vens.length+' venue'+(vens.length!==1?'s':'')+' · '+(STATE_NAMES[activeState]||activeState);
   const list=document.getElementById('vlist');
   if(!vens.length){list.innerHTML='<div class="empty"><h3>No venues match</h3><p>Adjust your filters.</p></div>';return;}
   const ok=s=>s&&s!=='nan'&&s.trim()!='';
@@ -934,6 +951,7 @@ function renderList(){
     const lf=v.lastShow?v.lastShow.replace(/-/g,'/'):'—';
     const agentStr=v.agents&&v.agents.length?v.agents.join(', '):'—';
     const buyerShort=v.buyerName||v.buyerCompany||'';
+    const stateLabel=showAll?v.state:activeState;
     return`<div class="vc" id="vc${i}" onclick="toggleVC(${i})" onmouseenter="showVenueDot('${v.city.replace(/'/g,"\\'")}','${v.state}')" onmouseleave="hideVenueDot()">
       <div class="vc-top">
         <div class="vc-name">${v.venue}</div>
@@ -942,7 +960,7 @@ function renderList(){
           ${buyerShort?`<span class="vc-buyer-badge">${buyerShort}</span>`:''}
         </div>
       </div>
-      <div class="vc-city">${v.city}${v.city?', '+activeState:''}</div>
+      <div class="vc-city">${v.city}${v.city?', '+stateLabel:''}</div>
       ${guarRange!=='—'?`<div class="vc-guar">⟡ ${guarRange}</div>`:''}
       <div class="vc-detail">
         <div class="vdr"><span class="vdk">Capacity</span><span class="vdv">${cf}</span></div>
@@ -2009,6 +2027,10 @@ setAppMode = function(mode){
     removeStateLabels();
     // Restore heatmap state colors
     refresh();
+    // Auto-open panel showing all venues
+    document.getElementById('ps').value='';
+    renderList();
+    document.getElementById('panel').classList.add('open');
 
   } else if(mode === 'artist'){
     // Disable state pointer events so dots get hover events cleanly
