@@ -3034,7 +3034,7 @@ function renderAvailsResults(){
   if(conflicted.length){
     html += '<div class="avails-section-head avails-conflict-head">'
           + conflicted.length+' Conflict'+(conflicted.length!==1?'s':'')+' — Cannot Book</div>';
-    for(const {artist, conflict, blockingShows, conflictType} of conflicted){
+    for(const {artist, conflict, blockingShows, conflictType, isSoftRadius, softNote} of conflicted){
       html += '<div class="avails-item">';
       html += '<div class="avails-name avails-err">'+artist.name
             + '<span class="avails-guar">'+fmtGuarRange(artist.min,artist.max)+'</span></div>';
