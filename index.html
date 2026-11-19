@@ -309,6 +309,7 @@ input[type=date].prox-input{color-scheme:dark}
 .avails-nodata{color:#9ca3af;font-style:italic}
 .avails-err{color:#dc2626}
 .avails-radius-soft{background:#fef08a;color:#dc2626;border-radius:3px;padding:1px 4px}
+.avails-radius-clear{color:#16a34a;font-family:"DM Mono",monospace;font-size:10px;padding:2px 0 1px;margin-top:2px;font-style:italic}
 .avails-sub{font-family:"DM Mono",monospace;font-size:10px;color:#9ca3af;margin-top:2px}
 
 /* ── Routing Mode ─────────────────────────────────────────────────────────── */
@@ -2750,7 +2751,40 @@ async function runAvailsCheck(){
     // ── Radius conflict: any upcoming show within 150 mi (driving distance) ──
     // Applies regardless of date — radius clause is geography-based
     const conflict = upcoming.find(s => s.drivingDist !== null && s.drivingDist <= RADIUS_MILES);
-    if(conflict){ conflicted.push({artist, conflict}); continue; }
+    if(conflict){
+      // 100–150 mi is a soft conflict: still blocked by radius, but check if the artist
+      // would otherwise be available (date + drive) so agents know if it's worth clearing
+      const isSoftRadius = conflict.drivingDist >= 100;
+      let softNote = null;
+      if(isSoftRadius){
+        if(isRange){
+          const softStatuses = rangeDates.map(evMid => {
+            if(upcoming.find(s => s.showDate.getTime() === evMid.getTime())) return 'booked';
+            const blocking = upcoming
+              .filter(s => s.showDate.getTime() !== evMid.getTime())
+              .map(s => ({...s, cd: Math.round(Math.abs(s.showDate - evMid)/864e5)}))
+              .filter(s => s.cd > 0 && s.cd <= NEARBY_DAYS)
+              .filter(s => s.drivingDist !== null && s.drivingDist > s.cd * MILES_PER_DAY);
+            return blocking.length ? 'drive-conflict' : 'available';
+          });
+          const availCount = softStatuses.filter(s => s === 'available').length;
+          if(availCount === rangeDates.length) softNote = 'all-clear';
+          else if(availCount > 0) softNote = availCount+'/'+rangeDates.length+' dates clear';
+        } else {
+          if(targetMid){
+            const bookedOnDate = !!upcoming.find(s => s.calDaysDiff === 0);
+            const hasImpossibleDrive = upcoming
+              .filter(s => s.calDaysDiff !== null && s.calDaysDiff > 0 && s.calDaysDiff <= NEARBY_DAYS)
+              .some(s => s.drivingDist !== null && s.drivingDist > s.calDaysDiff * MILES_PER_DAY);
+            if(!bookedOnDate && !hasImpossibleDrive) softNote = 'all-clear';
+          } else {
+            softNote = 'all-clear';
+          }
+        }
+      }
+      conflicted.push({artist, conflict, conflictType:'radius', isSoftRadius, softNote});
+      continue;
+    }
 
     if(isRange){
       // ── DATE RANGE MODE: evaluate availability per date ────────────────
@@ -3022,6 +3056,12 @@ function renderAvailsResults(){
         html += '<div class="avails-status-line avails-err">✗ RADIUS CONFLICT — '
               + conflict.fmtDate+' in '+conflict.city+', '+conflict.state
               + ' '+distHtml+'</div>';
+        if(isSoftRadius && softNote){
+          const noteText = softNote === 'all-clear'
+            ? '◎ Available and clear if radius issue is resolved'
+            : '◎ '+softNote+' if radius issue is resolved';
+          html += '<div class="avails-status-line avails-radius-clear">'+noteText+'</div>';
+        }
       }
       html += '</div>';
     }
@@ -3040,12 +3080,15 @@ function renderAvailsResults(){
 
 function generateAvailsText(){
   if(!availsLastResult) return '';
-  const {available} = availsLastResult;
+  const {available, isRange} = availsLastResult;
   const lines = [];
 
+  // In range mode, exclude artists with zero available dates (all booked/drive-conflicted)
+  const trueAvail = isRange ? available.filter(a => a.availCount > 0) : available;
+
   // Available only — name + routing tag if applicable, no details
-  if(available.length){
-    for(const {artist, routeShows} of available){
+  if(trueAvail.length){
+    for(const {artist, routeShows} of trueAvail){
       const visibleShows = (routeShows || []).filter(s => s.routeStatus !== 'noted');
       if(visibleShows.length === 0){
         lines.push(artist.name);
