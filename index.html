@@ -363,6 +363,41 @@ input[type=date].prox-input{color-scheme:dark}
 
 /* ── State abbreviation labels (artist + routing mode) ───────────────────── */
 .state-abbr{pointer-events:none;font-family:"DM Mono",monospace;font-weight:600;fill:#bbb;text-anchor:middle;dominant-baseline:central;user-select:none}
+
+/* ── Canada Tab ────────────────────────────────────────────────────────────── */
+#canada-page{display:none;position:absolute;inset:0;flex-direction:row;overflow:hidden;background:var(--bg);z-index:100}
+#canada-page.visible{display:flex}
+#ca-sidebar{width:220px;min-width:200px;flex-shrink:0;border-right:1px solid var(--border);background:var(--surface);overflow-y:auto;display:flex;flex-direction:column;gap:0;padding:0}
+.ca-mode-toggle{display:flex;border-bottom:1px solid var(--border)}
+.ca-mode-btn{flex:1;font-family:"DM Mono",monospace;font-size:9px;letter-spacing:.1em;text-transform:uppercase;padding:6px 4px;cursor:pointer;color:var(--muted);background:none;border:none;border-right:1px solid var(--border);transition:color .15s,background .15s}
+.ca-mode-btn:last-child{border-right:none}
+.ca-mode-btn.active{color:#0d0f10;background:#e8eaeb}
+.ca-mode-btn:not(.active):hover{color:var(--text)}
+.ca-panel{padding:14px 13px;display:flex;flex-direction:column;gap:11px}
+.ca-panel.hidden{display:none}
+#ca-map-area{flex:1;position:relative;background:var(--bg);overflow:hidden;display:flex;align-items:center;justify-content:center}
+#ca-map-svg{width:100%;height:100%}
+.ca-prov-path{stroke:#0a0c0d;stroke-width:0.5;cursor:default;transition:fill .12s}
+.ca-prov-label{pointer-events:none;font-family:"DM Mono",monospace;font-weight:600;font-size:9px;fill:#aab;text-anchor:middle;dominant-baseline:central;user-select:none}
+.ca-dot{cursor:pointer;transition:r .1s,opacity .1s}
+.ca-dot:hover{opacity:1!important}
+#ca-avails-output{position:absolute;inset:0;background:#fff;z-index:80;display:none;flex-direction:column}
+#ca-avails-output.visible{display:flex}
+.ca-venue-item{padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s}
+.ca-venue-item:hover{background:var(--surface2)}
+.ca-venue-name{font-size:12px;font-weight:600;color:var(--text);line-height:1.3}
+.ca-venue-meta{font-family:"DM Mono",monospace;font-size:9px;color:var(--muted);margin-top:2px}
+.ca-venue-province{font-family:"DM Mono",monospace;font-size:8px;color:var(--border2);text-transform:uppercase;letter-spacing:.06em}
+.ca-legend{position:absolute;bottom:14px;right:14px;background:rgba(13,15,16,.88);border:1px solid var(--border);border-radius:8px;padding:9px 13px;pointer-events:none}
+.ca-legend-title{font-family:"DM Mono",monospace;font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px}
+.ca-leg-row{display:flex;align-items:center;gap:7px;font-size:10px;color:var(--muted);margin-bottom:3px}
+.ca-leg-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+#ca-zoom-controls{position:absolute;bottom:14px;left:14px;display:flex;flex-direction:column;gap:4px;z-index:50}
+@media(max-width:768px){
+  #canada-page{flex-direction:column}
+  #ca-sidebar{width:100%;min-width:0;border-right:none;border-bottom:1px solid var(--border);max-height:280px;overflow-y:auto}
+  #ca-map-area{flex:1;min-height:200px}
+}
 </style>
 </head>
 <body>
@@ -411,6 +446,7 @@ input[type=date].prox-input{color-scheme:dark}
     <button class="mode-tab" id="tab-venue" onclick="setAppMode('venue')">Venue</button>
     <button class="mode-tab" id="tab-artist" onclick="setAppMode('artist')">Artist Map</button>
     <button class="mode-tab" id="tab-routesheet" onclick="setAppMode('routesheet')">Route Sheets</button>
+    <button class="mode-tab" id="tab-canada" onclick="setAppMode('canada')" style="border-left:1px solid #e81">🍁 Canada</button>
   </div>
   <div class="hdr-right">
     <button class="back-btn" id="back-btn" onclick="closePanel()">← Back to Map</button>
@@ -631,6 +667,116 @@ input[type=date].prox-input{color-scheme:dark}
       <div id="rs-sheets"></div>
     </div>
   </div>
+
+  <!-- ── Canada Tab ─────────────────────────────────────────────── -->
+  <div id="canada-page">
+    <!-- Left Sidebar -->
+    <aside id="ca-sidebar">
+      <div class="ca-mode-toggle">
+        <button class="ca-mode-btn active" id="ca-tab-radius" onclick="setCaMode('radius')">Radius</button>
+        <button class="ca-mode-btn" id="ca-tab-avails" onclick="setCaMode('avails')">Avails</button>
+        <button class="ca-mode-btn" id="ca-tab-venues" onclick="setCaMode('venues')">Venues</button>
+      </div>
+
+      <!-- Radius Check Panel -->
+      <div class="ca-panel" id="ca-radius-panel">
+        <div>
+          <span class="filter-label">Artist</span>
+          <select id="ca-rc-artist" class="artist-select" onchange="onCaRcArtistChange()">
+            <option value="">— Select Artist —</option>
+          </select>
+        </div>
+        <div>
+          <span class="filter-label">Market City</span>
+          <input id="ca-rc-city" class="prox-input" type="text" placeholder="e.g. Calgary, AB" autocomplete="off">
+        </div>
+        <div>
+          <span class="filter-label">Radius</span>
+          <div class="rc-miles-display" id="ca-rc-miles-display">150 miles</div>
+          <input type="range" id="ca-rc-miles" min="50" max="300" step="25" value="150" oninput="document.getElementById('ca-rc-miles-display').textContent=this.value+' miles'">
+          <div class="range-ends"><span class="range-end">50</span><span class="range-end">300 mi</span></div>
+        </div>
+        <button class="prox-go" id="ca-rc-go" onclick="runCaRadiusCheck()">Run Radius Check</button>
+        <div class="prox-status" id="ca-rc-status"></div>
+        <button class="prox-clear" id="ca-rc-clear" onclick="clearCaRadiusCheck()" style="display:none">✕ Clear</button>
+        <div id="ca-rc-conflicts"></div>
+      </div>
+
+      <!-- Avails Panel -->
+      <div class="ca-panel hidden" id="ca-avails-panel">
+        <div>
+          <span class="filter-label">Market City</span>
+          <input id="ca-avails-city" class="prox-input" type="text" placeholder="e.g. Toronto, ON" autocomplete="off">
+        </div>
+        <div>
+          <span class="filter-label">Event Date <span style="font-size:9px;opacity:.5;text-transform:none;letter-spacing:0">(optional)</span></span>
+          <div class="avails-date-row">
+            <input type="date" class="prox-input" id="ca-avails-date">
+            <span class="avails-date-sep">→</span>
+            <input type="date" class="prox-input" id="ca-avails-date-end">
+          </div>
+        </div>
+        <div>
+          <span class="filter-label">Budget Range <span style="font-size:9px;opacity:.5;text-transform:none;letter-spacing:0">(optional)</span></span>
+          <div class="avails-budget-row">
+            <input class="avails-budget-input" type="number" id="ca-avails-bmin" placeholder="Min $" min="0" step="1000">
+            <span style="color:var(--muted);font-family:'DM Mono',monospace;font-size:11px">–</span>
+            <input class="avails-budget-input" type="number" id="ca-avails-bmax" placeholder="Max $" min="0" step="1000">
+          </div>
+        </div>
+        <button class="prox-go" id="ca-avails-go" onclick="runCaAvails()">Check Avails</button>
+        <div class="prox-status" id="ca-avails-status"></div>
+      </div>
+
+      <!-- Venues Panel -->
+      <div class="ca-panel hidden" id="ca-venues-panel">
+        <div>
+          <span class="filter-label">Artist</span>
+          <select id="ca-venue-artist" class="artist-select" onchange="renderCaVenues()">
+            <option value="">— All Artists —</option>
+          </select>
+        </div>
+        <div>
+          <span class="filter-label">Province</span>
+          <select id="ca-venue-prov" class="artist-select" onchange="renderCaVenues()">
+            <option value="">— All Provinces —</option>
+          </select>
+        </div>
+        <div class="prox-status" id="ca-venues-count" style="margin-top:4px"></div>
+        <div id="ca-venue-list" style="display:flex;flex-direction:column;gap:0;overflow-y:auto;max-height:400px;border:1px solid var(--border);border-radius:5px;margin-top:4px"></div>
+      </div>
+    </aside>
+
+    <!-- Canada Map -->
+    <div id="ca-map-area">
+      <svg id="ca-map-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="ca-zoom-controls">
+        <button class="zoom-btn" title="Zoom in" onclick="caMapZoom(1.4)">+</button>
+        <button class="zoom-btn" title="Zoom out" onclick="caMapZoom(1/1.4)">−</button>
+        <button class="zoom-btn" title="Reset" onclick="caMapReset()" style="font-size:11px">⌖</button>
+      </div>
+      <div id="ca-legend" class="ca-legend" style="display:none">
+        <div class="ca-legend-title" id="ca-leg-title">Shows</div>
+        <div id="ca-leg-body"></div>
+      </div>
+    </div>
+
+    <!-- Avails Results Overlay -->
+    <div id="ca-avails-output">
+      <div class="avails-toolbar">
+        <div style="display:flex;align-items:center">
+          <span class="avails-toolbar-label">Avails Results</span>
+          <span class="avails-summary" id="ca-avails-summary"></span>
+        </div>
+        <button class="avails-close-btn" onclick="clearCaAvailsOutput()">✕ New Search</button>
+      </div>
+      <div class="avails-scroll" id="ca-avails-scroll"></div>
+      <div class="avails-copy-bar">
+        <button class="avails-copy-btn" onclick="copyCaAvailsText()">⊞ Copy List</button>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <script>
@@ -1400,22 +1546,22 @@ const ARTIST_DATA_2027 = {
   "Sawyer Brown":[{"date":"01/16/2027","year":2027,"venue":"Carl Perkins Civic Center","city":"Jackson","state":"TN","amount":60000,"buyer":"Mike Farris"},{"date":"01/22/2027","year":2027,"venue":"Island Resort & Casino","city":"Harris","state":"MI","amount":135000,"buyer":"Aaron Green"},{"date":"01/29/2027","year":2027,"venue":"Performing Arts Center at Kent State Tuscarawas","city":"New Philadelphia","state":"OH","amount":50000,"buyer":"David Mitchell"},{"date":"01/30/2027","year":2027,"venue":"Backseat Events","city":"Winchester","state":"VA","amount":50000,"buyer":"Vicky Keane"},{"date":"02/18/2027","year":2027,"venue":"Win River Resort and Casino","city":"Redding","state":"CA","amount":62500,"buyer":"Kelly Moreno"},{"date":"02/19/2027","year":2027,"venue":"Agua Caliente Casino","city":"Rancho Mirage","state":"CA","amount":75000,"buyer":"Joe Moallempour"},{"date":"02/20/2027","year":2027,"venue":"Thunder Valley Casino Resort","city":"Lincoln","state":"CA","amount":70000,"buyer":"Joe Moallempour"},{"date":"02/26/2027","year":2027,"venue":"Country Jam Fest at Big Boy Toyz Expo","city":"Punta Gorda","state":"FL","amount":70000,"buyer":"Brian Turner"},{"date":"03/04/2027","year":2027,"venue":"PRIVATE EVENT (Sunfest by Cavco)","city":"Dominican Republic","state":"DR","amount":100000,"buyer":"Steve Cover"},{"date":"03/13/2027","year":2027,"venue":"Billy Bob's Texas","city":"Fort Worth","state":"TX","amount":50000,"buyer":"Marty Travis"},{"date":"03/19/2027","year":2027,"venue":"The Flying E Ranch","city":"Wickenburg","state":"AZ","amount":65000,"buyer":"Brian Crews"},{"date":"04/02/2027","year":2027,"venue":"The Vine Showroom at del Lago Casino","city":"Waterloo","state":"NY","amount":60000,"buyer":"Lucy Noel"},{"date":"04/04/2027","year":2027,"venue":"Clay County Fair Cattleman's Arena Main Stage","city":"Green Cove Springs","state":"FL","amount":65000,"buyer":"Philip Walls"},{"date":"04/23/2027","year":2027,"venue":"Effingham Performance Center","city":"Effingham","state":"IL","amount":50000,"buyer":"Kim Jansen"},{"date":"04/24/2027","year":2027,"venue":"Gas City Performing Arts Center","city":"Gas City","state":"IN","amount":55000,"buyer":"Catherine Mang"},{"date":"05/14/2027","year":2027,"venue":"Shooting Star Casino","city":"Mahnomen","state":"MN","amount":60000,"buyer":"Tom Munsey"},{"date":"05/15/2027","year":2027,"venue":"WinnaVegas Casino Resort","city":"Sloan","state":"IA","amount":50000,"buyer":"Danny Heller"},{"date":"05/29/2027","year":2027,"venue":"The Wharf Amphitheater","city":"Orange Beach","state":"AL","amount":60000,"buyer":"John Ruffino"},{"date":"06/05/2027","year":2027,"venue":"Jackpot Junction Casino Hotel","city":"Morton","state":"MN","amount":70000,"buyer":"Bob Galombeck"},{"date":"06/12/2027","year":2027,"venue":"EnableUtah Fundraiser","city":"Ogden","state":"UT","amount":75000,"buyer":"Eric Marcuse"},{"date":"06/25/2027","year":2027,"venue":"Red Wine & Brew Festival","city":"La Porte","state":"IN","amount":60000,"buyer":"Carey Garwood"},{"date":"06/26/2027","year":2027,"venue":"Oak Grove Racing & Gaming Amphitheater","city":"Oak Grove","state":"KY","amount":55000,"buyer":"Lucy Noel"},{"date":"07/23/2027","year":2027,"venue":"Huntington Bank Arena","city":"Tupelo","state":"MS","amount":55000,"buyer":"John Ruffino"},{"date":"07/24/2027","year":2027,"venue":"Rock the Clinch","city":"Richlands","state":"VA","amount":60000,"buyer":"Kanishka Biddanda"},{"date":"08/07/2027","year":2027,"venue":"PRIVATE EVENT (For New Cooperative)","city":"Ft. Dodge","state":"IA","amount":60000,"buyer":"Lauren Urbanowicz"},{"date":"08/12/2027","year":2027,"venue":"Mercer County Fair","city":"Celina","state":"OH","amount":55000,"buyer":"Clay Campbell"},{"date":"08/13/2027","year":2027,"venue":"Neon Nights Country Music Festival","city":"North Lawrence","state":"OH","amount":55000,"buyer":"Aaron Green"},{"date":"08/14/2027","year":2027,"venue":"Erie County Fair","city":"Hamburg","state":"NY","amount":60000,"buyer":"Aaron Green"},{"date":"08/26/2027","year":2027,"venue":"Appalachian Fair","city":"Johnson City","state":"TN","amount":50000,"buyer":"Christi Tipton"},{"date":"09/10/2027","year":2027,"venue":"Brown County Music Center","city":"Nashville","state":"IN","amount":55000,"buyer":"Doug Lefrak"},{"date":"09/11/2027","year":2027,"venue":"Silver Dollar City","city":"Branson","state":"MO","amount":65000,"buyer":"Mike Hefley"},{"date":"09/17/2027","year":2027,"venue":"American Music Theatre","city":"Lancaster","state":"PA","amount":50000,"buyer":"Ross Atamian"},{"date":"09/18/2027","year":2027,"venue":"Peoples Bank Theatre","city":"Marietta","state":"OH","amount":55000,"buyer":"Todd Burge"},{"date":"09/23/2027","year":2027,"venue":"Angel of The Winds Casino Resort","city":"Arlington","state":"WA","amount":50000,"buyer":"Steve Seiden"},{"date":"09/24/2027","year":2027,"venue":"Northern Quest Resort & Casino","city":"Airway Heights","state":"WA","amount":55000,"buyer":"Matt Gibson"},{"date":"09/25/2027","year":2027,"venue":"Chinook Winds Casino Resort","city":"Lincoln City","state":"OR","amount":75000,"buyer":"Steve Selak"},{"date":"10/16/2027","year":2027,"venue":"The Coyote Store","city":"Gail","state":"TX","amount":60000,"buyer":"Jeff Hudson"}],
   "Confederate Railroad":[{"date":"01/16/2027","year":2027,"venue":"Seminole Casino Hotel Immokalee","city":"Immokalee","state":"FL","amount":13000,"buyer":"Jack Manis"},{"date":"02/26/2027","year":2027,"venue":"The Maryland Theatre","city":"Hagerstown","state":"MD","amount":10000,"buyer":"Dustin Knowlton"},{"date":"02/27/2027","year":2027,"venue":"Robinson Grand Performing Arts Center","city":"Clarksburg","state":"WV","amount":10000,"buyer":"Dustin Knowlton"},{"date":"03/05/2027","year":2027,"venue":"Rhythm and Ribs BBQ Festival","city":"Tifton","state":"GA","amount":12500,"buyer":"Haley Fort"},{"date":"03/11/2027","year":2027,"venue":"Rodgers Theatre","city":"Poplar Bluff","state":"MO","amount":10000,"buyer":"Dustin Knowlton"},{"date":"03/12/2027","year":2027,"venue":"Ottawa Memorial Auditorium","city":"Ottawa","state":"KS","amount":10000,"buyer":"Dustin Knowlton"},{"date":"03/13/2027","year":2027,"venue":"The Aud","city":"Eureka Springs","state":"AR","amount":10000,"buyer":"Dustin Knowlton"},{"date":"04/09/2027","year":2027,"venue":"Effingham Performance Center","city":"Effingham","state":"IL","amount":10000,"buyer":"Dustin Knowlton"},{"date":"04/10/2027","year":2027,"venue":"The Midland Theatre","city":"Newark","state":"OH","amount":10000,"buyer":"Dustin Knowlton"},{"date":"04/17/2027","year":2027,"venue":"Cape Fear Vineyard and Winery","city":"Elizabethtown","state":"NC","amount":10000,"buyer":"Chadwick Howard"},{"date":"05/01/2027","year":2027,"venue":"Brandon Amphitheater","city":"Brandon","state":"MS","amount":10000,"buyer":"John Ruffino"},{"date":"05/21/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":10000,"buyer":"Ryan Riegsecker"},{"date":"05/29/2027","year":2027,"venue":"The Wharf Amphitheater","city":"Orange Beach","state":"AL","amount":10000,"buyer":"John Ruffino"},{"date":"06/11/2027","year":2027,"venue":"El Rancho Monana","city":"Richmond","state":"MN","amount":10000,"buyer":"Mark Winter"},{"date":"06/12/2027","year":2027,"venue":"Sibyl Center","city":"Stanley","state":"ND","amount":10000,"buyer":"Taryn Lumley"},{"date":"07/15/2027","year":2027,"venue":"Knox County Fair","city":"Knoxville","state":"IL","amount":15000,"buyer":"Casey Blakeley"},{"date":"07/23/2027","year":2027,"venue":"Huntington Bank Arena","city":"Tupelo","state":"MS","amount":10000,"buyer":"John Ruffino"},{"date":"08/21/2027","year":2027,"venue":"Tier 10 Music & Sports Park","city":"Spencer","state":"IN","amount":22500,"buyer":"Rob Helms"},{"date":"09/18/2027","year":2027,"venue":"Brown County Music Center","city":"Nashville","state":"IN","amount":10000,"buyer":"Doug Lefrak"},{"date":"09/25/2027","year":2027,"venue":"Covered Bridge Days","city":"Elizabethton","state":"TN","amount":10000,"buyer":"Josh Trivett"}],
   "Lonestar":[{"date":"01/22/2027","year":2027,"venue":"Seneca Niagara Resort & Casino","city":"Niagara Falls","state":"NY","amount":50000,"buyer":"Joe Moallempour"},{"date":"01/23/2027","year":2027,"venue":"Loos Center for the Arts","city":"Woodstock","state":"CT","amount":40000,"buyer":"Eric Davidson"},{"date":"01/31/2027","year":2027,"venue":"SeaWorld Orlando","city":"Orlando","state":"FL","amount":50000,"buyer":"Jill Kopecky"},{"date":"02/07/2027","year":2027,"venue":"Boots on the Water Cruise","city":"Miami","state":"FL","amount":100000,"buyer":"Tanner Smith"},{"date":"02/18/2027","year":2027,"venue":"Win River Resort and Casino","city":"Redding","state":"CA","amount":52500,"buyer":"Kelly Moreno"},{"date":"02/19/2027","year":2027,"venue":"Agua Caliente Casino","city":"Rancho Mirage","state":"CA","amount":60000,"buyer":"Joe Moallempour"},{"date":"02/20/2027","year":2027,"venue":"Thunder Valley Casino Resort","city":"Lincoln","state":"CA","amount":50000,"buyer":"Joe Moallempour"},{"date":"02/28/2027","year":2027,"venue":"Kickback Kountry","city":"Immokalee","state":"FL","amount":47500,"buyer":"Jack Manis"},{"date":"03/05/2027","year":2027,"venue":"Brown County Music Center","city":"Nashville","state":"IN","amount":42500,"buyer":"Doug Lefrak"},{"date":"03/06/2027","year":2027,"venue":"Ryman Auditorium","city":"Nashville","state":"TN","amount":35000,"buyer":"Chrissy Hall"},{"date":"04/03/2027","year":2027,"venue":"Decker Auditorium","city":"Fort Dodge","state":"IA","amount":40000,"buyer":"Sean Mulvihill"},{"date":"04/09/2027","year":2027,"venue":"Meskwaki Bingo Casino Hotel","city":"Tama","state":"IA","amount":45000,"buyer":"Danny Heller"},{"date":"04/10/2027","year":2027,"venue":"WinnaVegas Casino Resort","city":"Sloan","state":"IA","amount":50000,"buyer":"Danny Heller"},{"date":"04/17/2027","year":2027,"venue":"Silver Dollar City","city":"Branson","state":"MO","amount":45000,"buyer":"Mike Hefley"},{"date":"05/01/2027","year":2027,"venue":"Brandon Amphitheater","city":"Brandon","state":"MS","amount":50000,"buyer":"John Ruffino"},{"date":"06/05/2027","year":2027,"venue":"Jackpot Junction Casino Hotel","city":"Morton","state":"MN","amount":55000,"buyer":"Bob Galombeck"},{"date":"07/09/2027","year":2027,"venue":"Country Thunder Saskatchewan","city":"Craven","state":"SK","amount":40000,"buyer":"Gil Cunningham"},{"date":"07/12/2027","year":2027,"venue":"Calgary Stampede (Big Four Roadhouse Stage)","city":"Calgary","state":"AB","amount":75000,"buyer":"Ryland Munn"},{"date":"07/16/2027","year":2027,"venue":"Gibson County Fair","city":"Princeton","state":"IN","amount":45000,"buyer":"Chris Hesse"},{"date":"07/17/2027","year":2027,"venue":"Norfolk Pro Rodeo","city":"Simcoe","state":"ON","amount":67000,"buyer":"Mike Timmermans"},{"date":"07/23/2027","year":2027,"venue":"Huntington Bank Arena","city":"Tupelo","state":"MS","amount":50000,"buyer":"John Ruffino"},{"date":"07/30/2027","year":2027,"venue":"Clatsop County Fair","city":"Astoria","state":"OR","amount":50000,"buyer":"Eric Marcuse"},{"date":"08/04/2027","year":2027,"venue":"Grays Harbor County Fair","city":"Elma","state":"WA","amount":45000,"buyer":"Eric Marcuse"},{"date":"08/26/2027","year":2027,"venue":"YQM Country Fest","city":"Dieppe","state":"NB","amount":70000,"buyer":"Sam Bourgeois"},{"date":"08/28/2027","year":2027,"venue":"New York State Fair","city":"Syracuse","state":"NY","amount":50000,"buyer":"Adriana Valadez"},{"date":"09/04/2027","year":2027,"venue":"Barn at Dunvilla","city":"Pelican Rapids","state":"MN","amount":60000,"buyer":"Thomas Winters"},{"date":"09/17/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":40000,"buyer":"Ryan Riegsecker"},{"date":"09/18/2027","year":2027,"venue":"City of Marshall Annual Autumn Fest","city":"Marshall","state":"IL","amount":50000,"buyer":"Ross Rowling"},{"date":"09/30/2027","year":2027,"venue":"PRIVATE GALA (Voices of Hope)","city":"Honolulu","state":"HI","amount":40000,"buyer":"Jessica Munoz"},{"date":"10/09/2027","year":2027,"venue":"Abilene Cattle Baron's Ball (PRIVATE)","city":"Abilene","state":"TX","amount":45000,"buyer":"Daisy Jane Gosdin"},{"date":"10/15/2027","year":2027,"venue":"Harrah's Cherokee Valley River Casino","city":"Murphy","state":"NC","amount":42000,"buyer":"Lucy Noel"}],
-  "Bill Murray & His Blood Brothers":[{"date":"01/28/2027","year":2027,"venue":"Gruene Hall","city":"New Braunfels","state":"TX","amount":170000,"buyer":"Trey Jackson"},{"date":"01/30/2027","year":2027,"venue":"Billy Bob's Texas","city":"Fort Worth","state":"TX","amount":85000,"buyer":"Marty Travis"},{"date":"06/11/2027","year":2027,"venue":"St. George Theatre","city":"Staten Island","state":"NY","amount":85000,"buyer":"Ross Atamian"},{"date":"06/12/2027","year":2027,"venue":"Tropicana Atlantic City","city":"Atlantic City","state":"NJ","amount":100000,"buyer":"Anna Lang"}],
-  "Montgomery Gentry ft. Eddie Montgomery":[{"date":"01/29/2027","year":2027,"venue":"Marion Cultural & Civic Center","city":"Marion","state":"IL","amount":27500,"buyer":"Josh Benson"},{"date":"01/30/2027","year":2027,"venue":"Honeywell Center Ford Theater","city":"Wabash","state":"IN","amount":25000,"buyer":"Kyle Dubois"},{"date":"01/31/2027","year":2027,"venue":"Lincoln Theatre","city":"Belleville","state":"IL","amount":20000,"buyer":"Garrett Peek"},{"date":"02/06/2027","year":2027,"venue":"Kentucky Opry","city":"Benton","state":"KY","amount":25000,"buyer":"Clay Campbell"},{"date":"02/26/2027","year":2027,"venue":"Alpena Events Complex (APlex)","city":"Alpena","state":"MI","amount":35000,"buyer":"Bill Magann"},{"date":"02/27/2027","year":2027,"venue":"Niswonger Performing Arts Center","city":"Van Wert","state":"OH","amount":30000,"buyer":"Jarin Hart"},{"date":"03/06/2027","year":2027,"venue":"Gold Country Casino Resort","city":"Oroville","state":"CA","amount":45000,"buyer":"Scott Thomas"},{"date":"04/25/2027","year":2027,"venue":"30th Annual Leesburg Bikefest","city":"Leesburg","state":"FL","amount":40000,"buyer":"Philip Walls"},{"date":"05/01/2027","year":2027,"venue":"Brandon Amphitheater","city":"Brandon","state":"MS","amount":35000,"buyer":"John Ruffino"},{"date":"05/21/2027","year":2027,"venue":"Island View Casino Resort","city":"Gulfport","state":"MS","amount":30000,"buyer":"Greg Napier"},{"date":"05/28/2027","year":2027,"venue":"Atwood Music Festival","city":"Monticello","state":"MS","amount":40000,"buyer":"Justin Mullins"},{"date":"05/29/2027","year":2027,"venue":"The Wharf Amphitheater","city":"Orange Beach","state":"AL","amount":35000,"buyer":"John Ruffino"},{"date":"06/04/2027","year":2027,"venue":"Downtown Street Concert","city":"Haleyville","state":"AL","amount":35000,"buyer":"Michael Wright"},{"date":"06/12/2027","year":2027,"venue":"Morgan County Pre-Fair Country Concert","city":"Martinsville","state":"IN","amount":40000,"buyer":"Rob Helms"},{"date":"07/24/2027","year":2027,"venue":"Moberly Park","city":"Moberly","state":"MO","amount":45000,"buyer":"Greg Napier"},{"date":"07/29/2027","year":2027,"venue":"Big Valley Jamboree","city":"Camrose","state":"AB","amount":40000,"buyer":"Gil Cunningham"},{"date":"08/10/2027","year":2027,"venue":"Warren County Fair","city":"Pittsfield","state":"PA","amount":35000,"buyer":"Todd Boltin"},{"date":"08/12/2027","year":2027,"venue":"Schoharie County Sunshine Fair","city":"Cobleskill","state":"NY","amount":35000,"buyer":"Andy Guerriero"},{"date":"09/10/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":35000,"buyer":"Ryan Riegsecker"},{"date":"09/11/2027","year":2027,"venue":"Hardin County Fair","city":"Kenton","state":"OH","amount":40000,"buyer":"Chuck Lipps"},{"date":"09/28/2027","year":2027,"venue":"The Big E Festival (Court of Honor Stage)","city":"West Springfield","state":"MA","amount":40000,"buyer":"John Juliano"}],
+  "Montgomery Gentry ft. Eddie Montgomery":[{"date":"01/29/2027","year":2027,"venue":"Marion Cultural & Civic Center","city":"Marion","state":"IL","amount":27500,"buyer":"Josh Benson"},{"date":"01/30/2027","year":2027,"venue":"Honeywell Center Ford Theater","city":"Wabash","state":"IN","amount":25000,"buyer":"Kyle Dubois"},{"date":"01/31/2027","year":2027,"venue":"Lincoln Theatre","city":"Belleville","state":"IL","amount":20000,"buyer":"Garrett Peek"},{"date":"02/06/2027","year":2027,"venue":"Kentucky Opry","city":"Benton","state":"KY","amount":25000,"buyer":"Clay Campbell"},{"date":"02/26/2027","year":2027,"venue":"Alpena Events Complex (APlex)","city":"Alpena","state":"MI","amount":35000,"buyer":"Bill Magann"},{"date":"02/27/2027","year":2027,"venue":"Niswonger Performing Arts Center","city":"Van Wert","state":"OH","amount":30000,"buyer":"Jarin Hart"},{"date":"03/06/2027","year":2027,"venue":"Gold Country Casino Resort","city":"Oroville","state":"CA","amount":45000,"buyer":"Scott Thomas"},{"date":"03/12/2027","year":2027,"venue":"JW Marriott Desert Springs Resort","city":"Palm Desert","state":"CA","amount":15000,"buyer":"Andy Kerr"},{"date":"04/25/2027","year":2027,"venue":"30th Annual Leesburg Bikefest","city":"Leesburg","state":"FL","amount":40000,"buyer":"Philip Walls"},{"date":"05/01/2027","year":2027,"venue":"Brandon Amphitheater","city":"Brandon","state":"MS","amount":35000,"buyer":"John Ruffino"},{"date":"05/21/2027","year":2027,"venue":"Island View Casino Resort","city":"Gulfport","state":"MS","amount":30000,"buyer":"Greg Napier"},{"date":"05/28/2027","year":2027,"venue":"Atwood Music Festival","city":"Monticello","state":"MS","amount":40000,"buyer":"Justin Mullins"},{"date":"05/29/2027","year":2027,"venue":"The Wharf Amphitheater","city":"Orange Beach","state":"AL","amount":35000,"buyer":"John Ruffino"},{"date":"06/04/2027","year":2027,"venue":"Downtown Street Concert","city":"Haleyville","state":"AL","amount":35000,"buyer":"Michael Wright"},{"date":"06/12/2027","year":2027,"venue":"Morgan County Pre-Fair Country Concert","city":"Martinsville","state":"IN","amount":40000,"buyer":"Rob Helms"},{"date":"07/24/2027","year":2027,"venue":"Moberly Park","city":"Moberly","state":"MO","amount":45000,"buyer":"Greg Napier"},{"date":"07/29/2027","year":2027,"venue":"Big Valley Jamboree","city":"Camrose","state":"AB","amount":40000,"buyer":"Gil Cunningham"},{"date":"07/30/2027","year":2027,"venue":"Central Montana Fair","city":"Lewistown","state":"MT","amount":45000,"buyer":"Patricia Ryan Morford"},{"date":"07/31/2027","year":2027,"venue":"Happy's Inn","city":"Libby","state":"MT","amount":30000,"buyer":"Patricia Ryan Morford"},{"date":"08/10/2027","year":2027,"venue":"Warren County Fair","city":"Pittsfield","state":"PA","amount":35000,"buyer":"Todd Boltin"},{"date":"08/12/2027","year":2027,"venue":"Schoharie County Sunshine Fair","city":"Cobleskill","state":"NY","amount":35000,"buyer":"Andy Guerriero"},{"date":"09/10/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":35000,"buyer":"Ryan Riegsecker"},{"date":"09/11/2027","year":2027,"venue":"Hardin County Fair","city":"Kenton","state":"OH","amount":40000,"buyer":"Chuck Lipps"},{"date":"09/28/2027","year":2027,"venue":"The Big E Festival (Court of Honor Stage)","city":"West Springfield","state":"MA","amount":40000,"buyer":"John Juliano"}],
   "The Ferrari Group, Inc d/b/a Etta May":[{"date":"02/04/2027","year":2027,"venue":"OWA Theater","city":"Foley","state":"AL","amount":7500,"buyer":"Brandon Kilpatrick"},{"date":"02/06/2027","year":2027,"venue":"The Grand Theatre","city":"Cartersville","state":"GA","amount":8000,"buyer":"Matt Santini"},{"date":"02/13/2027","year":2027,"venue":"Kentucky Opry","city":"Benton","state":"KY","amount":7000,"buyer":"Clay Campbell"},{"date":"03/04/2027","year":2027,"venue":"Newberry Opera House","city":"Newberry","state":"SC","amount":7500,"buyer":"Anne Pinckney Smith"},{"date":"04/10/2027","year":2027,"venue":"State Theatre For The Arts","city":"Red Bluff","state":"CA","amount":8000,"buyer":"Casey Hickok"},{"date":"04/11/2027","year":2027,"venue":"Grand Theatre Center for the Arts","city":"Tracy","state":"CA","amount":12500,"buyer":"Robert Tombari"},{"date":"05/07/2027","year":2027,"venue":"Meyer Theatre","city":"Green Bay","state":"WI","amount":10000,"buyer":"Matt Goebel"},{"date":"09/24/2027","year":2027,"venue":"Niswonger Performing Arts Center","city":"Van Wert","state":"OH","amount":15000,"buyer":"Jarin Hart"},{"date":"09/25/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":10500,"buyer":"Ryan Riegsecker"}],
   "Jason Petty":[{"date":"02/06/2027","year":2027,"venue":"Rockbox Theater","city":"Fredericksburg","state":"TX","amount":6000,"buyer":"Landon Miller"},{"date":"03/20/2027","year":2027,"venue":"Gobbler Theater","city":"Johnson Creek","state":"WI","amount":8000,"buyer":"Jon Kaiser"},{"date":"04/06/2027","year":2027,"venue":"Highland Park Church","city":"Casper","state":"WY","amount":11500,"buyer":"Carolyn Deuel"},{"date":"04/08/2027","year":2027,"venue":"Colonial Theater","city":"Idaho Falls","state":"ID","amount":15000,"buyer":"Gray Augustus"},{"date":"04/23/2027","year":2027,"venue":"The Texan Theatre","city":"Cleveland","state":"TX","amount":3500,"buyer":"Clay Coursey"},{"date":"04/24/2027","year":2027,"venue":"Old Town Theatre","city":"Huntsville","state":"TX","amount":6800,"buyer":"Lois Stehlik"},{"date":"04/25/2027","year":2027,"venue":"The Blackhawk Theatre","city":"Whitehouse","state":"TX","amount":3500,"buyer":"Clay Coursey"},{"date":"05/25/2027","year":2027,"venue":"Paramount Center for the Arts","city":"St. Cloud","state":"MN","amount":12000,"buyer":"Jordyn Foss"},{"date":"12/11/2027","year":2027,"venue":"University of Dubuque Heritage Center","city":"Dubuque","state":"IA","amount":8500,"buyer":"David Grable"}],
   "CHINGY":[{"date":"02/13/2027","year":2027,"venue":"Chaifetz Arena","city":"St. Louis","state":"MO","amount":35000,"buyer":"Adam Baronfeld"},{"date":"06/26/2027","year":2027,"venue":"SeaWorld San Diego","city":"San Diego","state":"CA","amount":50000,"buyer":"Lacey Snyder"}],
   "Aaron Tippin":[{"date":"02/19/2027","year":2027,"venue":"Everglades Seafood Festival","city":"Everglades City","state":"FL","amount":35000,"buyer":"Vicki Oler"},{"date":"03/09/2027","year":2027,"venue":"Florida Strawberry Festival","city":"Plant City","state":"FL","amount":24750,"buyer":"Todd Boltin"},{"date":"03/19/2027","year":2027,"venue":"Island Resort & Casino","city":"Harris","state":"MI","amount":48125,"buyer":"Aaron Green"},{"date":"04/01/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":25000,"buyer":"Ryan Riegsecker"},{"date":"04/17/2027","year":2027,"venue":"Cape Fear Vineyard and Winery","city":"Elizabethtown","state":"NC","amount":30000,"buyer":"Chadwick Howard"},{"date":"06/05/2027","year":2027,"venue":"Dollywood Pines Theatre","city":"Pigeon Forge","state":"TN","amount":35000,"buyer":"Roger White"},{"date":"07/16/2027","year":2027,"venue":"Freedom Fest","city":"Little Falls","state":"MN","amount":40000,"buyer":"Jerry Braam"},{"date":"07/17/2027","year":2027,"venue":"Edgar County Fair","city":"Paris","state":"IL","amount":27500,"buyer":"Casey Blakeley"},{"date":"07/30/2027","year":2027,"venue":"Cave City Watermelon Festival","city":"Cave City","state":"AR","amount":30000,"buyer":"Tyler Parsley"},{"date":"08/22/2027","year":2027,"venue":"The Great Darke County Fair","city":"Greenville","state":"OH","amount":37500,"buyer":"Todd Boltin"},{"date":"09/03/2027","year":2027,"venue":"Kentucky Opry","city":"Benton","state":"KY","amount":17500,"buyer":"Clay Campbell"},{"date":"09/17/2027","year":2027,"venue":"Operation Cherrybend Heroes Concert","city":"Wilmington","state":"OH","amount":35000,"buyer":"Chuck Lipps"},{"date":"09/21/2027","year":2027,"venue":"Ashand County Fair","city":"Ashland","state":"OH","amount":30000,"buyer":"RJ Kaltenbach"}],
-  "Trace Adkins":[{"date":"02/19/2027","year":2027,"venue":"Peabody Auditoirum","city":"Daytona Beach","state":"FL","amount":80000,"buyer":"Mike Elko"},{"date":"02/20/2027","year":2027,"venue":"Food & Wine Festival at Busch Gardens","city":"Tampa","state":"FL","amount":125000,"buyer":"Jill Kopecky"},{"date":"03/04/2027","year":2027,"venue":"PRIVATE EVENT (Bayer, Inc. Conference)","city":"New Orleans","state":"LA","amount":125000,"buyer":"Kate Kaltenbach Watson"},{"date":"03/06/2027","year":2027,"venue":"Party In The Park","city":"Norco","state":"CA","amount":205000,"buyer":"Amy Fosgate"},{"date":"03/19/2027","year":2027,"venue":"Hard Rock Live Biloxi","city":"Biloxi","state":"MS","amount":85000,"buyer":"Chris Lundgren"},{"date":"04/15/2027","year":2027,"venue":"Ford Theater","city":"Wabash","state":"IN","amount":100000,"buyer":"Kyle Dubois"},{"date":"04/16/2027","year":2027,"venue":"Cedar Crossing Casino","city":"Cedar Rapids","state":"IA","amount":100000,"buyer":"Jalen Franko"},{"date":"04/17/2027","year":2027,"venue":"Crystal Grand Music Theatre","city":"Wisconsin Dells","state":"WI","amount":100000,"buyer":"Michael Alexander"},{"date":"04/18/2027","year":2027,"venue":"Genesee Theatre","city":"Waukegan","state":"IL","amount":90000,"buyer":"Grace Bish"},{"date":"05/01/2027","year":2027,"venue":"Brandon Amphitheater","city":"Brandon","state":"MS","amount":125000,"buyer":"John Ruffino"},{"date":"05/07/2027","year":2027,"venue":"APGFCU Arena at Harford Community College","city":"Bel Air","state":"MD","amount":100000,"buyer":"Stacy Rutherford"},{"date":"05/08/2027","year":2027,"venue":"Stadium Theatre","city":"Woonsocket","state":"RI","amount":100000,"buyer":"Dana Willitts"},{"date":"05/09/2027","year":2027,"venue":"Community Arts Center","city":"Williamsport","state":"PA","amount":100000,"buyer":"Greg Ray"},{"date":"05/29/2027","year":2027,"venue":"The Wharf Amphitheater","city":"Orange Beach","state":"AL","amount":125000,"buyer":"John Ruffino"},{"date":"06/18/2027","year":2027,"venue":"Sweetland Amphitheatre","city":"LaGrange","state":"GA","amount":115000,"buyer":"Brent Gibbs"},{"date":"06/19/2027","year":2027,"venue":"Bucking K Rodeo","city":"Hickory Grove","state":"SC","amount":175000,"buyer":"Chris McClure"},{"date":"06/20/2027","year":2027,"venue":"Florida Theatre","city":"Jacksonville","state":"FL","amount":80000,"buyer":"Kevin Stone"},{"date":"07/01/2027","year":2027,"venue":"Youngstown Foundation Amphitheatre","city":"Youngstown","state":"OH","amount":100000,"buyer":"Ken Bigley"},{"date":"07/02/2027","year":2027,"venue":"\"Gone Country\" Festival","city":"Decatur","state":"IL","amount":100000,"buyer":"Casey Blakeley"},{"date":"07/23/2027","year":2027,"venue":"Huntington Bank Arena","city":"Tupelo","state":"MS","amount":125000,"buyer":"John Ruffino"},{"date":"07/30/2027","year":2027,"venue":"Hard Rock Live Tulsa","city":"Tulsa","state":"OK","amount":100000,"buyer":"Gary Olsen"},{"date":"07/31/2027","year":2027,"venue":"Billy Bob's Texas","city":"Fort Worth","state":"TX","amount":100000,"buyer":"Marty Travis"},{"date":"08/05/2027","year":2027,"venue":"Voices of America Festival","city":"Hamilton","state":"OH","amount":150000,"buyer":"Tyler Wogenstahl"},{"date":"08/26/2027","year":2027,"venue":"Central States Fair","city":"Rapid City","state":"SD","amount":150000,"buyer":"Jered Johnson"},{"date":"08/29/2027","year":2027,"venue":"Alaska State Fair","city":"Palmer","state":"AK","amount":200000,"buyer":"Zane Kistner"},{"date":"09/01/2027","year":2027,"venue":"Oregon State Fair","city":"Salem","state":"OR","amount":125000,"buyer":"Eric Marcuse"},{"date":"09/02/2027","year":2027,"venue":"Evergreen State Fair","city":"Monroe","state":"WA","amount":125000,"buyer":"Crystle Carlson"},{"date":"09/03/2027","year":2027,"venue":"Lake County Round Up","city":"Lakeview","state":"OR","amount":90000,"buyer":"Crystle Carlson"},{"date":"09/05/2027","year":2027,"venue":"Twin Falls County Fair","city":"Filer","state":"ID","amount":125000,"buyer":"Crystle Carlson"},{"date":"09/11/2027","year":2027,"venue":"Cerritos Center For The Perf. Arts","city":"Cerritos","state":"CA","amount":100000,"buyer":"Cris Laroco"},{"date":"09/12/2027","year":2027,"venue":"Gallo Center For The Arts","city":"Modesto","state":"CA","amount":100000,"buyer":"Chad Hilligus"},{"date":"09/14/2027","year":2027,"venue":"Spokane County Interstate Fair","city":"Spokane Valley","state":"WA","amount":125000,"buyer":"Chloe Dubrovay"},{"date":"09/16/2027","year":2027,"venue":"Cali Country Cruise","city":"Long Beach","state":"CA","amount":275000,"buyer":"Carly Dibble"}],
+  "Trace Adkins":[{"date":"02/19/2027","year":2027,"venue":"Peabody Auditoirum","city":"Daytona Beach","state":"FL","amount":80000,"buyer":"Mike Elko"},{"date":"02/20/2027","year":2027,"venue":"Food & Wine Festival at Busch Gardens","city":"Tampa","state":"FL","amount":125000,"buyer":"Jill Kopecky"},{"date":"03/04/2027","year":2027,"venue":"PRIVATE EVENT (Bayer, Inc. Conference)","city":"New Orleans","state":"LA","amount":125000,"buyer":"Kate Kaltenbach Watson"},{"date":"03/06/2027","year":2027,"venue":"Party In The Park","city":"Norco","state":"CA","amount":205000,"buyer":"Amy Fosgate"},{"date":"03/19/2027","year":2027,"venue":"Hard Rock Live Biloxi","city":"Biloxi","state":"MS","amount":85000,"buyer":"Chris Lundgren"},{"date":"04/15/2027","year":2027,"venue":"Ford Theater","city":"Wabash","state":"IN","amount":100000,"buyer":"Kyle Dubois"},{"date":"04/16/2027","year":2027,"venue":"Cedar Crossing Casino","city":"Cedar Rapids","state":"IA","amount":100000,"buyer":"Jalen Franko"},{"date":"04/17/2027","year":2027,"venue":"Crystal Grand Music Theatre","city":"Wisconsin Dells","state":"WI","amount":100000,"buyer":"Michael Alexander"},{"date":"04/18/2027","year":2027,"venue":"Genesee Theatre","city":"Waukegan","state":"IL","amount":90000,"buyer":"Grace Bish"},{"date":"05/01/2027","year":2027,"venue":"Brandon Amphitheater","city":"Brandon","state":"MS","amount":125000,"buyer":"John Ruffino"},{"date":"05/07/2027","year":2027,"venue":"APGFCU Arena at Harford Community College","city":"Bel Air","state":"MD","amount":100000,"buyer":"Stacy Rutherford"},{"date":"05/08/2027","year":2027,"venue":"Stadium Theatre","city":"Woonsocket","state":"RI","amount":100000,"buyer":"Dana Willitts"},{"date":"05/09/2027","year":2027,"venue":"Community Arts Center","city":"Williamsport","state":"PA","amount":100000,"buyer":"Greg Ray"},{"date":"05/29/2027","year":2027,"venue":"The Wharf Amphitheater","city":"Orange Beach","state":"AL","amount":125000,"buyer":"John Ruffino"},{"date":"06/18/2027","year":2027,"venue":"Sweetland Amphitheatre","city":"LaGrange","state":"GA","amount":115000,"buyer":"Brent Gibbs"},{"date":"06/19/2027","year":2027,"venue":"Bucking K Rodeo","city":"Hickory Grove","state":"SC","amount":175000,"buyer":"Chris McClure"},{"date":"06/20/2027","year":2027,"venue":"Florida Theatre","city":"Jacksonville","state":"FL","amount":80000,"buyer":"Kevin Stone"},{"date":"07/01/2027","year":2027,"venue":"Youngstown Foundation Amphitheatre","city":"Youngstown","state":"OH","amount":100000,"buyer":"Ken Bigley"},{"date":"07/02/2027","year":2027,"venue":"\"Gone Country\" Festival","city":"Decatur","state":"IL","amount":100000,"buyer":"Casey Blakeley"},{"date":"07/23/2027","year":2027,"venue":"Huntington Bank Arena","city":"Tupelo","state":"MS","amount":125000,"buyer":"John Ruffino"},{"date":"07/30/2027","year":2027,"venue":"Hard Rock Live Tulsa","city":"Tulsa","state":"OK","amount":100000,"buyer":"Gary Olsen"},{"date":"07/31/2027","year":2027,"venue":"Billy Bob's Texas","city":"Fort Worth","state":"TX","amount":100000,"buyer":"Marty Travis"},{"date":"08/05/2027","year":2027,"venue":"Voices of America Festival","city":"Hamilton","state":"OH","amount":150000,"buyer":"Tyler Wogenstahl"},{"date":"08/06/2027","year":2027,"venue":"1st Summit Arena","city":"Johnstown","state":"PA","amount":100000,"buyer":"Ken Bigley"},{"date":"08/07/2027","year":2027,"venue":"Maola at Riverside","city":"New Bern","state":"NC","amount":100000,"buyer":"Chadwick Howard"},{"date":"08/26/2027","year":2027,"venue":"Central States Fair","city":"Rapid City","state":"SD","amount":150000,"buyer":"Jered Johnson"},{"date":"08/29/2027","year":2027,"venue":"Alaska State Fair","city":"Palmer","state":"AK","amount":200000,"buyer":"Zane Kistner"},{"date":"09/01/2027","year":2027,"venue":"Oregon State Fair","city":"Salem","state":"OR","amount":125000,"buyer":"Eric Marcuse"},{"date":"09/02/2027","year":2027,"venue":"Evergreen State Fair","city":"Monroe","state":"WA","amount":125000,"buyer":"Crystle Carlson"},{"date":"09/03/2027","year":2027,"venue":"Lake County Round Up","city":"Lakeview","state":"OR","amount":90000,"buyer":"Crystle Carlson"},{"date":"09/05/2027","year":2027,"venue":"Twin Falls County Fair","city":"Filer","state":"ID","amount":125000,"buyer":"Crystle Carlson"},{"date":"09/11/2027","year":2027,"venue":"Cerritos Center For The Perf. Arts","city":"Cerritos","state":"CA","amount":100000,"buyer":"Cris Laroco"},{"date":"09/12/2027","year":2027,"venue":"Gallo Center For The Arts","city":"Modesto","state":"CA","amount":100000,"buyer":"Chad Hilligus"},{"date":"09/14/2027","year":2027,"venue":"Spokane County Interstate Fair","city":"Spokane Valley","state":"WA","amount":125000,"buyer":"Chloe Dubrovay"},{"date":"09/16/2027","year":2027,"venue":"Cali Country Cruise","city":"Long Beach","state":"CA","amount":275000,"buyer":"Carly Dibble"}],
   "Dallas Smith":[{"date":"02/20/2027","year":2027,"venue":"Boots in the Barn","city":"Victoria","state":"BC","amount":100000,"buyer":"Billie Jo Aasen"},{"date":"02/27/2027","year":2027,"venue":"Boots in the Barn","city":"Kelowna","state":"BC","amount":100000,"buyer":"Billie Jo Aasen"},{"date":"04/10/2027","year":2027,"venue":"STARS & SPURS Gala (Semi-Private)","city":"Calgary","state":"AB","amount":120000,"buyer":"Jennifer Thacker"},{"date":"07/17/2027","year":2027,"venue":"Quonset Days","city":"Cypress County","state":"AB","amount":80000,"buyer":"Trevor Biemans"},{"date":"07/31/2027","year":2027,"venue":"Big Valley Jamboree","city":"Camrose","state":"AB","amount":125000,"buyer":"Gil Cunningham"},{"date":"08/01/2027","year":2027,"venue":"Kempenfest","city":"Barrie","state":"ON","amount":75000,"buyer":"Paul Fairley"},{"date":"08/14/2027","year":2027,"venue":"Orchard Music Festival","city":"Wellesley","state":"ON","amount":100000,"buyer":"Ralph Spoltore"}],
   "Chad Brownlee":[{"date":"02/21/2027","year":2027,"venue":"Boots in the Barn","city":"Victoria","state":"BC","amount":25000,"buyer":"Billie Jo Aasen"},{"date":"02/28/2027","year":2027,"venue":"Boots in the Barn","city":"Kelowna","state":"BC","amount":22500,"buyer":"Billie Jo Aasen"},{"date":"05/27/2027","year":2027,"venue":"Heartstrings & Honky Tonks","city":"Camrose","state":"AB","amount":2000,"buyer":"Chris Melnychuk"},{"date":"07/20/2027","year":2027,"venue":"Field of STARS Fundraiser","city":"Saskatoon","state":"SK","amount":35000,"buyer":"Tammy Beaureguard"},{"date":"07/29/2027","year":2027,"venue":"PRIVATE WEDDING","city":"Lake Country","state":"BC","amount":40000,"buyer":"Brendon Hamilton"}],
   "The Kentucky Headhunters":[{"date":"02/26/2027","year":2027,"venue":"The Maryland Theatre","city":"Hagerstown","state":"MD","amount":15000,"buyer":"Dustin Knowlton"},{"date":"02/27/2027","year":2027,"venue":"Robinson Grand Performing Arts Center","city":"Clarksburg","state":"WV","amount":15000,"buyer":"Dustin Knowlton"},{"date":"03/06/2027","year":2027,"venue":"Jackson Live & Event Center","city":"Seymour","state":"IN","amount":15000,"buyer":"Rodney Burton"},{"date":"03/11/2027","year":2027,"venue":"Rodgers Theatre","city":"Poplar Bluff","state":"MO","amount":15000,"buyer":"Dustin Knowlton"},{"date":"03/12/2027","year":2027,"venue":"Ottawa Memorial Auditorium","city":"Ottawa","state":"KS","amount":15000,"buyer":"Dustin Knowlton"},{"date":"03/13/2027","year":2027,"venue":"The Aud","city":"Eureka Springs","state":"AR","amount":15000,"buyer":"Dustin Knowlton"},{"date":"04/02/2027","year":2027,"venue":"Carolina Cup Fest","city":"Camden","state":"SC","amount":18500,"buyer":"Kristin Cobb"},{"date":"04/09/2027","year":2027,"venue":"Effingham Performance Center","city":"Effingham","state":"IL","amount":15000,"buyer":"Dustin Knowlton"},{"date":"04/10/2027","year":2027,"venue":"The Midland Theatre","city":"Newark","state":"OH","amount":15000,"buyer":"Dustin Knowlton"},{"date":"05/20/2027","year":2027,"venue":"Lincoln Theatre","city":"Belleville","state":"IL","amount":15000,"buyer":"Garrett Peek"},{"date":"05/21/2027","year":2027,"venue":"Blue Gate Performing Arts Center","city":"Shipshewana","state":"IN","amount":17500,"buyer":"Ryan Riegsecker"},{"date":"05/22/2027","year":2027,"venue":"Madisonville Salutes (Free Event)","city":"Madisonville","state":"KY","amount":20000,"buyer":"Heath Eric"},{"date":"05/29/2027","year":2027,"venue":"Ozark Riverfest","city":"Ozark","state":"AR","amount":20000,"buyer":"KC Carrell"},{"date":"06/11/2027","year":2027,"venue":"Historic Masonic Theatre","city":"Clifton Forge","state":"VA","amount":19000,"buyer":"JJ Musgrove"},{"date":"06/17/2027","year":2027,"venue":"Rend Lake Days Sesser Homecoming","city":"Sesser","state":"IL","amount":17500,"buyer":"John Gulley"},{"date":"06/26/2027","year":2027,"venue":"City of Rainsville Freedom Fest","city":"Rainsville","state":"AL","amount":18000,"buyer":"Roger Lingerfelt"},{"date":"07/24/2027","year":2027,"venue":"Meadowgreen Appalachian Music Park","city":"Clay City","state":"KY","amount":20000,"buyer":"Evan Kinser"},{"date":"09/11/2027","year":2027,"venue":"Bodock Festival","city":"Pontotoc","state":"MS","amount":16000,"buyer":"Tim Warren"},{"date":"09/18/2027","year":2027,"venue":"Brown County Music Center","city":"Nashville","state":"IN","amount":22500,"buyer":"Doug Lefrak"},{"date":"09/25/2027","year":2027,"venue":"Covered Bridge Days","city":"Elizabethton","state":"TN","amount":17500,"buyer":"Josh Trivett"}],
   "The Mavericks":[{"date":"02/27/2027","year":2027,"venue":"Commodore Ballroom","city":"Vancouver","state":"BC","amount":25000,"buyer":"Alex Vyskocil"},{"date":"03/31/2027","year":2027,"venue":"Burton Cummings Theatre","city":"Winnipeg","state":"MB","amount":25000,"buyer":"Alex Vyskocil"},{"date":"04/01/2027","year":2027,"venue":"Casino Regina","city":"Regina","state":"SK","amount":25000,"buyer":"Ashley Seidler"},{"date":"04/02/2027","year":2027,"venue":"River Cree Resort & Casino","city":"Enoch","state":"AB","amount":75000,"buyer":"Judy Alberti"},{"date":"04/03/2027","year":2027,"venue":"Grey Eagle Resort & Casino","city":"Calgary","state":"AB","amount":40000,"buyer":"Alex Vyskocil"},{"date":"08/06/2027","year":2027,"venue":"Hawgarama 2027","city":"Emerald Park","state":"Sk","amount":80000,"buyer":"Gary Drummond"}],
-  "Billy Dean":[{"date":"02/28/2027","year":2027,"venue":"Kickback Kountry","city":"Immokalee","state":"FL","amount":20000,"buyer":"Jack Manis"},{"date":"03/20/2027","year":2027,"venue":"Blue Gate Music Hall","city":"Shipshewana","state":"IN","amount":10000,"buyer":"Ryan Riegsecker"},{"date":"05/14/2027","year":2027,"venue":"Reclaimed Stage","city":"Centralia","state":"MO","amount":10000,"buyer":"Brad Page"},{"date":"05/23/2027","year":2027,"venue":"Dollywood Pines Theatre","city":"Pigeon Forge","state":"TN","amount":20000,"buyer":"Roger White"},{"date":"07/09/2027","year":2027,"venue":"ND Country Fest","city":"New Salem","state":"ND","amount":30000,"buyer":"Taylor Williamson"},{"date":"07/16/2027","year":2027,"venue":"Amelia Earhart Festival","city":"Atchison","state":"KS","amount":15000,"buyer":"Nicole More"}],
+  "Billy Dean":[{"date":"02/28/2027","year":2027,"venue":"Kickback Kountry","city":"Immokalee","state":"FL","amount":20000,"buyer":"Jack Manis"},{"date":"03/20/2027","year":2027,"venue":"Blue Gate Music Hall","city":"Shipshewana","state":"IN","amount":10000,"buyer":"Ryan Riegsecker"},{"date":"05/14/2027","year":2027,"venue":"Reclaimed Stage","city":"Centralia","state":"MO","amount":10000,"buyer":"Brad Page"},{"date":"05/23/2027","year":2027,"venue":"Dollywood Pines Theatre","city":"Pigeon Forge","state":"TN","amount":20000,"buyer":"Roger White"},{"date":"07/01/2027","year":2027,"venue":"Youngstown Foundation Amphitheatre","city":"Youngstown","state":"OH","amount":10000,"buyer":"Ken Bigley"},{"date":"07/09/2027","year":2027,"venue":"ND Country Fest","city":"New Salem","state":"ND","amount":30000,"buyer":"Taylor Williamson"},{"date":"07/16/2027","year":2027,"venue":"Amelia Earhart Festival","city":"Atchison","state":"KS","amount":15000,"buyer":"Nicole More"}],
   "The Legendary Life of Tom Petty":[{"date":"03/04/2027","year":2027,"venue":"Meyer Theatre","city":"Green Bay","state":"WI","amount":12500,"buyer":"Matt Goebel"},{"date":"03/05/2027","year":2027,"venue":"Eagles Theatre","city":"Wabash","state":"IN","amount":8500,"buyer":"Kyle Dubois"},{"date":"03/06/2027","year":2027,"venue":"Marion Cultural & Civic Center","city":"Marion","state":"IL","amount":10000,"buyer":"Josh Benson"},{"date":"04/02/2027","year":2027,"venue":"Greg Rowles Legacy Theatre","city":"North Myrtle Beach","state":"SC","amount":12500,"buyer":"Robert Whelchel"},{"date":"04/03/2027","year":2027,"venue":"Florida Theatre","city":"Jacksonville","state":"FL","amount":9000,"buyer":"Kevin Stone"},{"date":"04/04/2027","year":2027,"venue":"Sharon L. Morse Performing Arts Center","city":"The Villages","state":"FL","amount":12500,"buyer":"Sierra Weiss"}],
   "Jeff Allen":[{"date":"03/06/2027","year":2027,"venue":"Orange Blossom Opry","city":"Weirsdale","state":"FL","amount":12500,"buyer":"Gary Kirves"},{"date":"03/19/2027","year":2027,"venue":"Grand Theatre Center for the Arts","city":"Tracy","state":"CA","amount":13000,"buyer":"Robert Tombari"},{"date":"11/12/2027","year":2027,"venue":"Stadium Theatre","city":"Woonsocket","state":"RI","amount":10000,"buyer":"Dana Willitts"}],
   "Phil Vassar":[{"date":"04/16/2027","year":2027,"venue":"PRIVATE EVENT","city":"Virginia Beach","state":"VA","amount":40000,"buyer":"Jennie Capps"},{"date":"07/09/2027","year":2027,"venue":"Vicki's Camp N Country Jam","city":"Redwood Falls","state":"MN","amount":45000,"buyer":"Vickie Friedrichs"},{"date":"07/10/2027","year":2027,"venue":"ND Country Fest","city":"New Salem","state":"ND","amount":50000,"buyer":"Taylor Williamson"},{"date":"08/27/2027","year":2027,"venue":"Concert in the Corn","city":"Mason","state":"WI","amount":50000,"buyer":"Tyler Vernon"}],
   "The Road Hammers":[{"date":"04/17/2027","year":2027,"venue":"\"Hammer Jam Yukon\"","city":"Whitehorse","state":"Yukon","amount":85000,"buyer":"Mike Thorpe"},{"date":"07/01/2027","year":2027,"venue":"CFB Wainwright Canada Day","city":"Denwood","state":"AB","amount":40000,"buyer":"Kyle Mattson"},{"date":"07/08/2027","year":2027,"venue":"Calgary Stampede Grandstand","city":"Calgary","state":"AB","amount":215000,"buyer":"Ryland Munn"},{"date":"09/24/2027","year":2027,"venue":"Cape Breton Pro Rodeo","city":"Sydney","state":"NS","amount":40000,"buyer":"Kevin Bushey"}],
+  "Bill Murray & His Blood Brothers":[{"date":"05/06/2027","year":2027,"venue":"Gruene Hall","city":"New Braunfels","state":"TX","amount":170000,"buyer":"Trey Jackson"},{"date":"05/29/2027","year":2027,"venue":"Billy Bob's Texas","city":"Fort Worth","state":"TX","amount":85000,"buyer":"Marty Travis"},{"date":"06/11/2027","year":2027,"venue":"St. George Theatre","city":"Staten Island","state":"NY","amount":85000,"buyer":"Ross Atamian"},{"date":"06/12/2027","year":2027,"venue":"Tropicana Atlantic City","city":"Atlantic City","state":"NJ","amount":100000,"buyer":"Anna Lang"}],
   "Default":[{"date":"05/29/2027","year":2027,"venue":"Charity Fundraiser","city":"Berwick","state":"NS","amount":50000,"buyer":"Mike Reid"}],
   "Dean Brody":[{"date":"06/17/2027","year":2027,"venue":"Multiple Arenas","city":"Multiple Cities","state":"ON","amount":150000,"buyer":"Charlie Jones"},{"date":"07/17/2027","year":2027,"venue":"Sussex Fundyfest","city":"Sussex","state":"NB","amount":100000,"buyer":"Dan Mazerolle"},{"date":"07/30/2027","year":2027,"venue":"Strathmore Stampede","city":"Strathmore","state":"AB","amount":100000,"buyer":"Ashley Hanna"}],
   "Terri Clark":[{"date":"07/02/2027","year":2027,"venue":"Ponoka Stampede & Exhibition","city":"Ponoka","state":"AB","amount":135000,"buyer":"Paul Biro"},{"date":"08/21/2027","year":2027,"venue":"Music By The Mississippi Festival","city":"Welch","state":"MN","amount":75000,"buyer":"Paul Dockendorf"},{"date":"08/26/2027","year":2027,"venue":"YQM Country Fest","city":"Dieppe","state":"NB","amount":130000,"buyer":"Sam Bourgeois"}],
@@ -3334,5 +3480,824 @@ setAppMode('avails');
 })();
 </script>
 
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  CANADA TAB
+// ═══════════════════════════════════════════════════════════════
+
+const CANADA_ARTISTS = ['Chad Brownlee','Dallas Smith','Dean Brody','Default','Hunter Brothers','The Mavericks','The Reklaws','The Road Hammers'];
+const CANADA_AVAILS_ARTISTS = [
+  {name:'Chad Brownlee',    min:25000,  max:65000},
+  {name:'Dallas Smith',     min:50000,  max:125000},
+  {name:'Dean Brody',       min:35000,  max:90000},
+  {name:'Default',          min:20000,  max:60000},
+  {name:'Hunter Brothers',  min:10000,  max:35000},
+  {name:'The Mavericks',    min:25000,  max:75000},
+  {name:'The Reklaws',      min:15000,  max:45000},
+  {name:'The Road Hammers', min:10000,  max:30000}
+];
+const CA_PROVINCES = ['AB','BC','MB','NB','NL','NS','NT','NU','ON','PE','QC','SK','YT'];
+
+// ── Canadian city coordinates ──────────────────────────────────
+const CA_CITY_COORDS = {
+  'Calgary,AB':{lat:51.045,lng:-114.057},'Edmonton,AB':{lat:53.546,lng:-113.498},
+  'Lethbridge,AB':{lat:49.694,lng:-112.833},'Red Deer,AB':{lat:52.268,lng:-113.811},
+  'Fort McMurray,AB':{lat:56.726,lng:-111.381},'Camrose,AB':{lat:53.016,lng:-112.826},
+  'Bonnyville,AB':{lat:54.267,lng:-110.737},'St. Albert,AB':{lat:53.631,lng:-113.627},
+  'Ponoka,AB':{lat:52.676,lng:-113.577},'Drumheller,AB':{lat:51.464,lng:-112.703},
+  'Enoch,AB':{lat:53.571,lng:-113.797},'Strathmore,AB':{lat:51.038,lng:-113.397},
+  'Denwood,AB':{lat:52.983,lng:-110.527},'Grande Prairie,AB':{lat:55.170,lng:-118.797},
+  'Medicine Hat,AB':{lat:50.041,lng:-110.677},'Lacombe,AB':{lat:52.459,lng:-113.737},
+  'Vancouver,BC':{lat:49.283,lng:-123.120},'Victoria,BC':{lat:48.428,lng:-123.365},
+  'Kelowna,BC':{lat:49.888,lng:-119.496},'Abbotsford,BC':{lat:49.052,lng:-122.328},
+  'Kamloops,BC':{lat:50.675,lng:-120.327},'Prince George,BC':{lat:53.917,lng:-122.749},
+  'Nanaimo,BC':{lat:49.165,lng:-123.936},'Surrey,BC':{lat:49.187,lng:-122.849},
+  'Winnipeg,MB':{lat:49.895,lng:-97.138},'Brandon,MB':{lat:49.845,lng:-99.952},
+  'Thompson,MB':{lat:55.743,lng:-97.861},'Dauphin,MB':{lat:51.149,lng:-100.050},
+  'Portage la Prairie,MB':{lat:49.973,lng:-98.293},
+  'Fredericton,NB':{lat:45.965,lng:-66.643},'Moncton,NB':{lat:46.094,lng:-64.789},
+  'Saint John,NB':{lat:45.273,lng:-66.063},'Sussex,NB':{lat:45.726,lng:-65.537},
+  "Lamèque,NB":{lat:47.796,lng:-64.643},
+  'St. John\'s,NL':{lat:47.561,lng:-52.713},'Corner Brook,NL':{lat:48.95,lng:-57.95},
+  'Labrador City,NL':{lat:52.943,lng:-66.918},'Grand Falls-Windsor,NL':{lat:48.934,lng:-55.678},
+  'Halifax,NS':{lat:44.648,lng:-63.586},'Sydney,NS':{lat:46.136,lng:-60.192},
+  'Truro,NS':{lat:45.364,lng:-63.280},'Yarmouth,NS':{lat:43.836,lng:-66.117},
+  'Berwick,NS':{lat:45.047,lng:-64.724},
+  'Whitehorse,YT':{lat:60.721,lng:-135.057},'Whitehorse,Yukon':{lat:60.721,lng:-135.057},
+  'Yellowknife,NT':{lat:62.454,lng:-114.372},
+  'Toronto,ON':{lat:43.651,lng:-79.347},'Ottawa,ON':{lat:45.422,lng:-75.697},
+  'Hamilton,ON':{lat:43.256,lng:-79.869},'London,ON':{lat:42.985,lng:-81.252},
+  'Kitchener,ON':{lat:43.451,lng:-80.492},'Windsor,ON':{lat:42.317,lng:-83.034},
+  'Niagara Falls,ON':{lat:43.090,lng:-79.078},'Sudbury,ON':{lat:46.490,lng:-80.995},
+  'Thunder Bay,ON':{lat:48.382,lng:-89.246},'Barrie,ON':{lat:44.389,lng:-79.690},
+  'Tillsonburg,ON':{lat:42.858,lng:-80.730},'Fergus,ON':{lat:43.703,lng:-80.375},
+  'Parkhill,ON':{lat:43.153,lng:-81.682},'Calabogie,ON':{lat:45.299,lng:-76.731},
+  'Pembroke,ON':{lat:45.826,lng:-77.107},'Peterborough,ON':{lat:44.300,lng:-78.320},
+  'Kingston,ON':{lat:44.231,lng:-76.481},'Brampton,ON':{lat:43.683,lng:-79.766},
+  'Montreal,QC':{lat:45.508,lng:-73.554},'Quebec City,QC':{lat:46.829,lng:-71.260},
+  'Sherbrooke,QC':{lat:45.400,lng:-71.900},'Gatineau,QC':{lat:45.477,lng:-75.701},
+  'Laval,QC':{lat:45.605,lng:-73.692},'Saguenay,QC':{lat:48.427,lng:-71.058},
+  'Saskatoon,SK':{lat:52.133,lng:-106.669},'Regina,SK':{lat:50.445,lng:-104.619},
+  'Prince Albert,SK':{lat:53.203,lng:-105.753},'Moose Jaw,SK':{lat:50.395,lng:-105.532},
+  'Charlottetown,PE':{lat:46.238,lng:-63.129},'Summerside,PE':{lat:46.396,lng:-63.788},
+  'Iqaluit,NU':{lat:63.748,lng:-68.517}
+};
+
+const CA_PROVINCE_CENTROIDS = {
+  AB:{lat:55.0,lng:-115.0},BC:{lat:53.5,lng:-124.5},MB:{lat:55.0,lng:-97.0},
+  NB:{lat:46.5,lng:-66.5},NL:{lat:53.0,lng:-59.0},NS:{lat:45.0,lng:-63.0},
+  NT:{lat:64.0,lng:-120.0},NU:{lat:70.0,lng:-86.0},ON:{lat:50.0,lng:-85.0},
+  PE:{lat:46.3,lng:-63.3},QC:{lat:52.0,lng:-71.5},SK:{lat:55.0,lng:-106.0},
+  YT:{lat:63.0,lng:-135.0},Yukon:{lat:63.0,lng:-135.0}
+};
+
+// ── Simplified Canada province polygons (lon/lat pairs)
+// Projected with caProj() and drawn as straight SVG polygons
+// (no d3.geoPath — avoids great-circle arc distortion)
+const CA_PROVS = [
+  {id:'YT', abbr:'YT', cx:-135,  cy:63.5,
+   ring:[[-141,60],[-141,70],[-136,70],[-132,65],[-130,59.8],[-124.7,60],[-139,60]]},
+  {id:'NT', abbr:'NT', cx:-116,  cy:67,
+   ring:[[-141,70],[-141,74],[-110,74],[-102,74],[-102,60],[-124.7,60],[-130,59.8],[-132,65],[-136,70]]},
+  {id:'NU', abbr:'NU', cx:-90,   cy:70,
+   ring:[[-110,74],[-80,74],[-76,63],[-80,60],[-89.5,59.5],[-102,60],[-102,74]]},
+  {id:'BC', abbr:'BC', cx:-124,  cy:54.5,
+   ring:[[-139,49],[-114,49],[-114,49.5],[-120,55],[-120,60],[-124.7,60],[-139,60]]},
+  {id:'AB', abbr:'AB', cx:-114.5,cy:54.5,
+   ring:[[-114,49],[-110,49],[-110,60],[-120,60],[-120,55],[-114,49.5]]},
+  {id:'SK', abbr:'SK', cx:-106,  cy:54.5,
+   ring:[[-110,49],[-102,49],[-102,60],[-110,60]]},
+  {id:'MB', abbr:'MB', cx:-96.5, cy:54,
+   ring:[[-102,49],[-89.5,49],[-89.5,59.5],[-102,60]]},
+  {id:'ON', abbr:'ON', cx:-84,   cy:50,
+   ring:[[-95,49],[-89.5,49],[-89.5,48],[-86.5,47.8],[-84.5,46],[-83,45.5],[-82.8,42],[-79.1,43.4],[-74.5,45.3],[-79.4,56],[-95,56]]},
+  {id:'QC', abbr:'QC', cx:-68,   cy:52,
+   ring:[[-79.4,45],[-74.5,45.3],[-65.5,44.9],[-57.9,47.3],[-63.2,62],[-79.4,63]]},
+  {id:'NB', abbr:'NB', cx:-66.3, cy:46.5,
+   ring:[[-67.5,47.5],[-63.6,48],[-63.5,44.6],[-67.5,44.6],[-69.5,45.6]]},
+  {id:'NS', abbr:'NS', cx:-62.5, cy:45.3,
+   ring:[[-66.5,45.7],[-63.5,44.6],[-59.5,45.9],[-61,47]]},
+  {id:'PE', abbr:'PE', cx:-63.2, cy:46.7,
+   ring:[[-64.5,47.1],[-62.8,46.5],[-63,46.9]]},
+  {id:'NL', abbr:'NL', cx:-64,   cy:51.5,
+   rings:[
+     [[-67.5,53.6],[-52.3,53.6],[-52.3,47],[-59.5,45.9],[-63.6,48],[-67.5,47.5]],
+     [[-59.5,47],[-52.6,46.5],[-52.6,47.5],[-59.5,47.8]]
+   ]}
+];
+
+// ── Province color palette ─────────────────────────────────────
+const CA_PROV_FILLS = {
+  BC:'#1a2535',AB:'#1b2537',SK:'#1a2535',MB:'#1b2535',
+  ON:'#1c2638',QC:'#1b2437',NB:'#1a2535',NS:'#1a2534',
+  PE:'#1a2534',NL:'#1b2536',YT:'#171f2c',NT:'#171f2c',NU:'#171f2c'
+};
+
+// ── Canada map state ───────────────────────────────────────────
+let caProj = null, caPathFn = null, caSvg = null, caG = null;
+let caCurrentTransform = d3.zoomIdentity;
+let caZoomBehavior = null;
+let caMode = 'radius';
+let caRcCenter = null, caRcDrivingDists = {}, caRcMiles = 150;
+let caAvailsLastResult = null;
+let _caGeoCache = null, _caMapLoading = false;
+
+const CA_PROV_NAME_MAP = {
+  'Alberta':'AB','British Columbia':'BC','Manitoba':'MB',
+  'New Brunswick':'NB','Newfoundland and Labrador':'NL','Nova Scotia':'NS',
+  'Ontario':'ON','Prince Edward Island':'PE','Quebec':'QC','Saskatchewan':'SK',
+  'Yukon':'YT','Northwest Territories':'NT','Nunavut':'NU'
+};
+
+async function loadCanadaGeo(){
+  if(_caGeoCache) return _caGeoCache;
+  const r = await fetch('https://raw.githubusercontent.com/codeforamerica/click_that_hood/master/public/data/canada.geojson');
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  _caGeoCache = await r.json();
+  return _caGeoCache;
+}
+
+function setCaMode(mode){
+  caMode = mode;
+  ['radius','avails','venues'].forEach(m => {
+    document.getElementById('ca-tab-'+m).classList.toggle('active', m===mode);
+    document.getElementById('ca-'+m+'-panel').classList.toggle('hidden', m!==mode);
+  });
+  if(mode==='venues') renderCaVenues();
+  if(mode==='avails') clearCaAvailsOutput();
+}
+
+// ── Geocode Canadian city ──────────────────────────────────────
+async function geocodeCityCA(query){
+  const q = query.trim();
+  const parts = q.split(',').map(s=>s.trim());
+  if(parts.length < 2) return Promise.reject(new Error('Try "City, Province" format (e.g. Calgary, AB)'));
+  const city = parts.slice(0,-1).join(', ');
+  const prov = parts[parts.length-1].toUpperCase().substring(0,2);
+  const label = city+', '+prov;
+  const key = city+','+prov;
+
+  if(coordCache && coordCache[key]) return {...coordCache[key], label};
+  if(CA_CITY_COORDS[key]) return {...CA_CITY_COORDS[key], label};
+
+  // Check alternate capitalizations / spellings
+  for(const k of Object.keys(CA_CITY_COORDS)){
+    if(k.toLowerCase() === key.toLowerCase()) return {...CA_CITY_COORDS[k], label};
+  }
+
+  const ctrl = new AbortController();
+  const tid = setTimeout(()=>ctrl.abort(), 8000);
+  try{
+    const url = 'https://nominatim.openstreetmap.org/search?city='+encodeURIComponent(city)
+      +'&state='+encodeURIComponent(prov)+'&country=CA&format=json&limit=1&countrycodes=ca';
+    const r = await fetch(url, {headers:{'Accept':'application/json'}, signal:ctrl.signal});
+    clearTimeout(tid);
+    const data = await r.json();
+    if(data && data.length > 0){
+      const result = {lat:parseFloat(data[0].lat), lng:parseFloat(data[0].lon), label};
+      if(typeof coordCache !== 'undefined') coordCache[key] = result;
+      return result;
+    }
+  } catch(e){ clearTimeout(tid); }
+
+  // Fallback: Nominatim free-form with Canada
+  try{
+    const ctrl2 = new AbortController();
+    const tid2 = setTimeout(()=>ctrl2.abort(), 6000);
+    const url2 = 'https://nominatim.openstreetmap.org/search?q='+encodeURIComponent(q+', Canada')
+      +'&format=json&limit=1&countrycodes=ca';
+    const r2 = await fetch(url2, {headers:{'Accept':'application/json'}, signal:ctrl2.signal});
+    clearTimeout(tid2);
+    const data2 = await r2.json();
+    if(data2 && data2.length > 0){
+      const result = {lat:parseFloat(data2[0].lat), lng:parseFloat(data2[0].lon), label};
+      if(typeof coordCache !== 'undefined') coordCache[key] = result;
+      return result;
+    }
+  } catch(e2){ /* fall through */ }
+
+  const pc = CA_PROVINCE_CENTROIDS[prov];
+  if(pc) return {lat:pc.lat, lng:pc.lng, label};
+  return Promise.reject(new Error('Could not locate "'+q+'" — try "City, Province" format'));
+}
+
+// ── Get coords for a Canadian show city ───────────────────────
+function getCaShowCoordsSync(city, state){
+  const key = city+','+state;
+  if(typeof coordCache !== 'undefined' && coordCache[key]) return coordCache[key];
+  if(CA_CITY_COORDS[key]) return CA_CITY_COORDS[key];
+  const pc = CA_PROVINCE_CENTROIDS[state];
+  return pc ? {lat:pc.lat, lng:pc.lng} : null;
+}
+
+// ── Project lng/lat to Canada map SVG pixels ──────────────────
+function projectForCaMap(lng, lat){
+  if(!caProj) return null;
+  return caProj([lng, lat]);
+}
+
+// ── Render Canada Map ──────────────────────────────────────────
+// Fetches real GeoJSON from click_that_hood on first open, then renders
+// with d3.geoConicConformal + geoPath for accurate province outlines.
+async function initCanadaMap(){
+  if(_caMapLoading) return;
+  const area = document.getElementById('ca-map-area');
+  if(!area) return;
+  const rect = area.getBoundingClientRect();
+  const W = rect.width  > 10 ? rect.width  : (area.clientWidth  || 800);
+  const H = rect.height > 10 ? rect.height : (area.clientHeight || 500);
+  if(W < 10 || H < 10){ setTimeout(initCanadaMap, 80); return; }
+
+  _caMapLoading = true;
+  const svgEl = document.getElementById('ca-map-svg');
+  d3.select(svgEl).selectAll('*').remove();
+  caSvg = d3.select(svgEl).attr('width', W).attr('height', H);
+
+  // Loading indicator
+  const loadTxt = caSvg.append('text')
+    .attr('x', W/2).attr('y', H/2).attr('text-anchor','middle')
+    .attr('fill','#6b7280').attr('font-family','DM Mono,monospace').attr('font-size','11px')
+    .text('Loading Canada map…');
+
+  let geoData;
+  try {
+    geoData = await loadCanadaGeo();
+  } catch(e) {
+    loadTxt.text('Map unavailable — check connection');
+    _caMapLoading = false;
+    return;
+  }
+
+  d3.select(svgEl).selectAll('*').remove();
+  caSvg = d3.select(svgEl).attr('width', W).attr('height', H);
+
+  caProj = d3.geoConicConformal()
+    .parallels([49, 70])
+    .rotate([96, 0])
+    .fitExtent([[20, 20], [W-20, H-20]], geoData);
+  caPathFn = d3.geoPath().projection(caProj);
+
+  caG = caSvg.append('g').attr('id','ca-map-g');
+
+  caG.selectAll('.ca-prov-path')
+    .data(geoData.features)
+    .enter().append('path')
+    .attr('class','ca-prov-path')
+    .attr('d', caPathFn)
+    .attr('fill', d => {
+      const abbr = CA_PROV_NAME_MAP[d.properties && d.properties.name] || '';
+      return CA_PROV_FILLS[abbr] || '#1a2535';
+    })
+    .attr('stroke','#2a3845')
+    .attr('stroke-width', 0.5);
+
+  // Province abbreviation labels at centroid
+  geoData.features.forEach(f => {
+    const abbr = CA_PROV_NAME_MAP[f.properties && f.properties.name];
+    if(!abbr) return;
+    const c = caPathFn.centroid(f);
+    if(!c || !isFinite(c[0]) || !isFinite(c[1])) return;
+    caG.append('text')
+      .attr('class','ca-prov-label')
+      .attr('x', c[0]).attr('y', c[1])
+      .text(abbr)
+      .style('opacity', 0.65);
+  });
+
+  caZoomBehavior = d3.zoom()
+    .scaleExtent([0.5, 12])
+    .on('zoom', function(event){
+      caCurrentTransform = event.transform;
+      caG.attr('transform', caCurrentTransform);
+      const k = caCurrentTransform.k;
+      d3.selectAll('#ca-map-g .ca-rc-dot').attr('r', 6/k);
+      d3.selectAll('#ca-map-g .ca-rc-center').attr('r', 7.5/k);
+      d3.selectAll('#ca-map-g .ca-rc-ring').attr('stroke-width', 1.5/k);
+      d3.selectAll('#ca-map-g .ca-venue-dot').attr('r', 5.5/k);
+    });
+  caSvg.call(caZoomBehavior);
+
+  _caMapLoading = false;
+  // If venues mode was active, draw dots now that map is ready
+  if(caMode === 'venues') renderCaVenues();
+}
+
+function caMapZoom(factor){
+  if(!caSvg || !caZoomBehavior) return;
+  caSvg.transition().duration(300).call(caZoomBehavior.scaleBy, factor);
+}
+function caMapReset(){
+  if(!caSvg || !caZoomBehavior) return;
+  caSvg.transition().duration(400).call(caZoomBehavior.transform, d3.zoomIdentity);
+}
+
+// ── Canada Radius Check ────────────────────────────────────────
+function onCaRcArtistChange(){
+  if(caRcCenter) renderCaRcDots(document.getElementById('ca-rc-artist').value, caRcCenter);
+}
+
+async function runCaRadiusCheck(){
+  const artist = document.getElementById('ca-rc-artist').value;
+  const cityVal = document.getElementById('ca-rc-city').value.trim();
+  const statusEl = document.getElementById('ca-rc-status');
+  const btn = document.getElementById('ca-rc-go');
+
+  if(!artist){ statusEl.textContent='Select an artist first'; statusEl.className='prox-status err'; return; }
+  if(!cityVal){ statusEl.textContent='Enter a city (e.g. Calgary, AB)'; statusEl.className='prox-status err'; return; }
+
+  btn.disabled = true;
+  statusEl.textContent = 'Locating city…';
+  statusEl.className = 'prox-status loading';
+  caRcMiles = parseInt(document.getElementById('ca-rc-miles').value) || 150;
+
+  try{
+    caRcCenter = await geocodeCityCA(cityVal);
+    statusEl.textContent = 'Fetching driving distances…';
+
+    const allShows = [
+      ...(ARTIST_DATA[artist]||[]).filter(s=>CA_PROVINCES.includes(s.state)),
+      ...(ARTIST_DATA_2027[artist]||[]).filter(s=>CA_PROVINCES.includes(s.state))
+    ];
+
+    // Seed coords into coordCache before OSRM call
+    allShows.forEach(s => {
+      const key = s.city+','+s.state;
+      if(typeof coordCache !== 'undefined' && !coordCache[key]){
+        const c = CA_CITY_COORDS[key];
+        if(c) coordCache[key] = c;
+      }
+    });
+
+    try{
+      caRcDrivingDists = await osrmTableCall(caRcCenter, allShows);
+    } catch(e2){
+      console.warn('OSRM unavailable, using straight-line:', e2.message);
+      caRcDrivingDists = {};
+    }
+
+    statusEl.textContent = '✓ '+caRcCenter.label;
+    statusEl.className = 'prox-status ok';
+    document.getElementById('ca-rc-clear').style.display = 'block';
+    renderCaRcDots(artist, caRcCenter);
+  } catch(e){
+    statusEl.textContent = '✕ '+e.message;
+    statusEl.className = 'prox-status err';
+    caRcCenter = null;
+  } finally{
+    btn.disabled = false;
+  }
+}
+
+function clearCaRadiusCheck(){
+  caRcCenter = null; caRcDrivingDists = {};
+  d3.selectAll('#ca-map-g .ca-rc-dot, #ca-map-g .ca-rc-center, #ca-map-g .ca-rc-ring').remove();
+  document.getElementById('ca-rc-status').textContent = '';
+  document.getElementById('ca-rc-status').className = 'prox-status';
+  document.getElementById('ca-rc-city').value = '';
+  document.getElementById('ca-rc-clear').style.display = 'none';
+  document.getElementById('ca-rc-conflicts').innerHTML = '';
+  document.getElementById('ca-legend').style.display = 'none';
+}
+
+function renderCaRcDots(artist, center){
+  if(!caG || !caProj) return;
+  d3.selectAll('#ca-map-g .ca-rc-dot, #ca-map-g .ca-rc-center, #ca-map-g .ca-rc-ring').remove();
+
+  const today = new Date(); today.setHours(0,0,0,0);
+  const k = caCurrentTransform.k;
+
+  // Draw radius ring first (at projected center)
+  const cxy = projectForCaMap(center.lng, center.lat);
+  if(cxy){
+    const cxy2 = projectForCaMap(center.lng, center.lat + 1);
+    if(cxy2){
+      const pxPerMile = Math.abs(cxy[1]-cxy2[1]) / 69.0;
+      const ringR = caRcMiles * pxPerMile;
+      caG.append('circle').attr('class','ca-rc-ring')
+        .attr('cx',cxy[0]).attr('cy',cxy[1]).attr('r',ringR)
+        .attr('fill','none').attr('stroke','#39ff14').attr('stroke-width',1.5/k)
+        .attr('stroke-dasharray','6 4').attr('opacity',0.65).style('pointer-events','none');
+      caG.append('circle').attr('class','ca-rc-center')
+        .attr('cx',cxy[0]).attr('cy',cxy[1]).attr('r',7.5/k)
+        .attr('fill','#39ff14').attr('stroke','#0d0f10').attr('stroke-width',1.5)
+        .attr('filter','drop-shadow(0 0 5px #39ff14)').style('pointer-events','none');
+    }
+  }
+
+  const allShows = [
+    ...(ARTIST_DATA[artist]||[]).filter(s=>CA_PROVINCES.includes(s.state)),
+    ...(ARTIST_DATA_2027[artist]||[]).filter(s=>CA_PROVINCES.includes(s.state))
+  ];
+  const conflicts = [];
+
+  allShows.forEach(show => {
+    const raw = getCaShowCoordsSync(show.city, show.state);
+    if(!raw) return;
+    const xy = projectForCaMap(raw.lng, raw.lat);
+    if(!xy) return;
+
+    let showDate = null;
+    if(show.date){
+      const pts = show.date.split('/');
+      if(pts.length===3){ showDate = new Date(+pts[2],+pts[0]-1,+pts[1]); showDate.setHours(0,0,0,0); }
+    }
+    const isUpcoming = showDate && showDate >= today;
+    const dotColor = isUpcoming ? '#E8112D' : '#8a9aa2';
+    const cityKey = show.city+','+show.state;
+    const drivingRaw = caRcDrivingDists[cityKey];
+    const distMiles = drivingRaw != null ? Math.round(drivingRaw) : Math.round(haversineMiles(center.lat, center.lng, raw.lat, raw.lng));
+    const distLabel = drivingRaw != null ? distMiles+' driving mi' : '~'+distMiles+' mi (est.)';
+    const fmtDate = show.date ? (([m,d,y])=>new Date(`${y}-${m}-${d}T12:00:00`).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))(show.date.split('/')) : '—';
+    const fmtAmt = show.amount && show.amount > 0 ? '$'+Math.round(show.amount).toLocaleString() : '—';
+
+    if(distMiles <= caRcMiles) conflicts.push({city:show.city, state:show.state, date:fmtDate, distMiles, distLabel, isUpcoming, sortDate:showDate?showDate.getTime():0});
+
+    caG.append('circle').attr('class','ca-rc-dot')
+      .attr('cx',xy[0]).attr('cy',xy[1]).attr('r',6/k)
+      .attr('fill',dotColor).attr('opacity',isUpcoming?0.92:0.5)
+      .attr('stroke','#0d0f10').attr('stroke-width',1)
+      .on('mouseenter',function(event){
+        const tt=document.getElementById('tt');
+        tt.innerHTML='<div class="tt-name">'+show.venue+'</div>'+
+          '<div class="tt-count">'+show.city+', '+show.state+'</div>'+
+          '<div class="tt-count" style="font-family:DM Mono,monospace;font-size:11px;color:var(--muted)">'+fmtDate+'</div>'+
+          '<div class="tt-count" style="color:'+dotColor+';font-family:DM Mono,monospace;font-size:11px">⟡ '+fmtAmt+'</div>'+
+          '<div class="tt-hint" style="font-family:DM Mono,monospace;font-size:11px;color:var(--muted);margin-top:3px">⇔ '+distLabel+'</div>'+
+          '<div class="tt-hint" style="color:'+(isUpcoming?'#E8112D':'#8a9aa2')+';margin-top:2px">'+(isUpcoming?'● Upcoming':'○ Past')+'</div>';
+        tt.style.display='block';
+        const ck=caCurrentTransform.k;
+        d3.select(this).attr('r',9/ck).attr('opacity',1);
+        moveTT(event);
+      })
+      .on('mousemove',function(event){moveTT(event);})
+      .on('mouseleave',function(){
+        hideTT();
+        const ck=caCurrentTransform.k;
+        d3.select(this).attr('r',6/ck).attr('opacity',isUpcoming?0.92:0.5);
+      });
+  });
+
+  conflicts.sort((a,b)=>a.distMiles-b.distMiles);
+  // Update conflicts list
+  const el = document.getElementById('ca-rc-conflicts');
+  if(!conflicts.length){
+    el.innerHTML='<div class="rc-conflicts-title">No shows within radius</div>';
+  } else {
+    const up=conflicts.filter(c=>c.isUpcoming), past=conflicts.filter(c=>!c.isUpcoming);
+    let html=`<div class="rc-conflicts-title">${conflicts.length} show${conflicts.length!==1?'s':''} within radius</div><div class="rc-conflicts-list">`;
+    up.forEach(c=>{html+=`<div class="rc-conflict-item upcoming"><div class="rc-conflict-city">${c.city}, ${c.state}</div><div class="rc-conflict-meta">${c.date} · ${c.distLabel}</div></div>`;});
+    past.forEach(c=>{html+=`<div class="rc-conflict-item"><div class="rc-conflict-city">${c.city}, ${c.state}</div><div class="rc-conflict-meta">${c.date} · ${c.distLabel}</div></div>`;});
+    html+='</div>';
+    el.innerHTML=html;
+  }
+
+  // Legend
+  const leg = document.getElementById('ca-legend');
+  document.getElementById('ca-leg-title').textContent = artist;
+  document.getElementById('ca-leg-body').innerHTML =
+    '<div class="ca-leg-row"><span class="ca-leg-dot" style="background:#E8112D"></span>Upcoming show</div>'+
+    '<div class="ca-leg-row"><span class="ca-leg-dot" style="background:#8a9aa2"></span>Past show</div>'+
+    '<div class="ca-leg-row"><span class="ca-leg-dot" style="background:#39ff14;box-shadow:0 0 4px #39ff14"></span>'+center.label+' ('+caRcMiles+' mi)</div>';
+  leg.style.display='block';
+}
+
+// ── Canada Avails ──────────────────────────────────────────────
+async function runCaAvails(){
+  const cityVal = document.getElementById('ca-avails-city').value.trim();
+  const statusEl = document.getElementById('ca-avails-status');
+  const btn = document.getElementById('ca-avails-go');
+
+  if(!cityVal){ statusEl.textContent='Enter a market city first'; statusEl.className='prox-status err'; return; }
+
+  btn.disabled = true;
+  statusEl.textContent = 'Locating city…';
+  statusEl.className = 'prox-status loading';
+
+  let center;
+  try{ center = await geocodeCityCA(cityVal); }
+  catch(e){ statusEl.textContent='✕ '+e.message; statusEl.className='prox-status err'; btn.disabled=false; return; }
+
+  const dateVal    = document.getElementById('ca-avails-date').value;
+  const dateEndVal = document.getElementById('ca-avails-date-end').value;
+  const bMinRaw    = document.getElementById('ca-avails-bmin').value;
+  const bMaxRaw    = document.getElementById('ca-avails-bmax').value;
+  const hasBudget  = bMinRaw !== '' || bMaxRaw !== '';
+  const budgetMin  = bMinRaw !== '' ? parseInt(bMinRaw) : 0;
+  const budgetMax  = bMaxRaw !== '' ? parseInt(bMaxRaw) : Infinity;
+  const targetDate = dateVal ? new Date(dateVal+'T12:00:00') : null;
+  const targetMid  = targetDate ? new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate()) : null;
+  const targetDateEnd = (dateEndVal && targetMid) ? new Date(dateEndVal+'T12:00:00') : null;
+  const targetEndMid  = targetDateEnd ? new Date(targetDateEnd.getFullYear(), targetDateEnd.getMonth(), targetDateEnd.getDate()) : null;
+  const isRange = !!(targetMid && targetEndMid && targetEndMid > targetMid);
+  const rangeDates = [];
+  if(isRange){ let cur=new Date(targetMid); while(cur<=targetEndMid){rangeDates.push(new Date(cur));cur.setDate(cur.getDate()+1);} }
+  const today = new Date(); today.setHours(0,0,0,0);
+
+  statusEl.textContent = 'Fetching driving distances…';
+  const allCandidateShows = [];
+  const seenCityKeys = new Set();
+  for(const a of CANADA_AVAILS_ARTISTS){
+    if(hasBudget && (a.max < budgetMin || a.min > budgetMax)) continue;
+    const allData = [...(ARTIST_DATA[a.name]||[]), ...(ARTIST_DATA_2027[a.name]||[])];
+    for(const s of allData){
+      if(!s.date) continue;
+      const [sm,sd_,sy]=s.date.split('/');
+      const sd0=new Date(+sy,+sm-1,+sd_); sd0.setHours(0,0,0,0);
+      if(sd0<today) continue;
+      const key=s.city+','+s.state;
+      if(!seenCityKeys.has(key)){ seenCityKeys.add(key); allCandidateShows.push(s); }
+    }
+  }
+
+  // Seed coords
+  allCandidateShows.forEach(s=>{
+    const key=s.city+','+s.state;
+    if(typeof coordCache!=='undefined'&&!coordCache[key]){
+      const c=CA_CITY_COORDS[key];
+      if(c) coordCache[key]=c;
+    }
+  });
+
+  const targetCacheKey = center.label.replace(', ',',');
+  if(typeof coordCache!=='undefined') coordCache[targetCacheKey]={lat:center.lat,lng:center.lng};
+
+  let drivingCache = {};
+  try{ drivingCache = await osrmTableCall(center, allCandidateShows); }
+  catch(e2){ console.warn('OSRM unavailable for CA avails:', e2.message); }
+
+  statusEl.textContent = 'Checking availability…';
+
+  const available = [], conflicted = [], booked = [];
+  for(const a of CANADA_AVAILS_ARTISTS){
+    if(hasBudget && (a.max < budgetMin || a.min > budgetMax)) continue;
+    const allData = [...(ARTIST_DATA[a.name]||[]), ...(ARTIST_DATA_2027[a.name]||[])];
+    const upcoming = allData.map(s=>{
+      if(!s.date) return null;
+      const [sm,sd_,sy]=s.date.split('/');
+      const sd0=new Date(+sy,+sm-1,+sd_); sd0.setHours(0,0,0,0);
+      if(sd0<today) return null;
+      const key=s.city+','+s.state;
+      const dist=drivingCache[key]??null;
+      const calDiff=targetMid?Math.round(Math.abs(sd0-targetMid)/864e5):null;
+      return {...s,showDate:sd0,drivingDist:dist!=null?dist/1609.34:null,calDaysDiff:calDiff};
+    }).filter(Boolean);
+
+    if(!upcoming.length){ available.push({artist:a.name,routeShows:[],availCount:isRange?rangeDates.length:1}); continue; }
+
+    if(isRange){
+      const statuses = rangeDates.map(evMid=>{
+        if(upcoming.find(s=>s.showDate.getTime()===evMid.getTime())) return 'booked';
+        const blocking=upcoming.filter(s=>s.showDate.getTime()!==evMid.getTime())
+          .map(s=>({...s,cd:Math.round(Math.abs(s.showDate-evMid)/864e5)}))
+          .filter(s=>s.cd>0&&s.cd<=NEARBY_DAYS)
+          .filter(s=>s.drivingDist!==null&&s.drivingDist>s.cd*MILES_PER_DAY);
+        return blocking.length?'drive-conflict':'available';
+      });
+      const availCount=statuses.filter(s=>s==='available').length;
+      if(availCount===0){ booked.push({artist:a.name}); continue; }
+      const radiusConf=upcoming.find(s=>s.drivingDist!==null&&s.drivingDist<=RADIUS_MILES);
+      if(radiusConf){
+        const isSoft=radiusConf.drivingDist>=100;
+        const softNote=isSoft?(availCount===rangeDates.length?'all-clear':(availCount+'/'+rangeDates.length+' dates clear')):null;
+        conflicted.push({artist:a.name,conflict:radiusConf,conflictType:'radius',isSoftRadius:isSoft,softNote,availCount});
+      } else {
+        available.push({artist:a.name,routeShows:upcoming.filter(s=>s.calDaysDiff<=NEARBY_DAYS).slice(0,3),availCount});
+      }
+      continue;
+    }
+
+    const conflict=upcoming.find(s=>s.drivingDist!==null&&s.drivingDist<=RADIUS_MILES);
+    if(conflict){
+      const isSoft=conflict.drivingDist>=100;
+      let softNote=null;
+      if(isSoft&&targetMid){
+        const bookedOnDate=!!upcoming.find(s=>s.calDaysDiff===0);
+        const hasImpDrive=upcoming.filter(s=>s.calDaysDiff!=null&&s.calDaysDiff>0&&s.calDaysDiff<=NEARBY_DAYS)
+          .some(s=>s.drivingDist!=null&&s.drivingDist>s.calDaysDiff*MILES_PER_DAY);
+        if(!bookedOnDate&&!hasImpDrive) softNote='all-clear';
+      } else if(isSoft){ softNote='all-clear'; }
+      conflicted.push({artist:a.name,conflict,conflictType:'radius',isSoftRadius:isSoft,softNote});
+      continue;
+    }
+    if(targetMid){
+      if(upcoming.find(s=>s.calDaysDiff===0)){ booked.push({artist:a.name}); continue; }
+      const drive=upcoming.filter(s=>s.calDaysDiff>0&&s.calDaysDiff<=NEARBY_DAYS&&s.drivingDist!=null&&s.drivingDist>s.calDaysDiff*MILES_PER_DAY);
+      if(drive.length){ conflicted.push({artist:a.name,conflict:drive[0],blockingShows:drive,conflictType:'drive'}); continue; }
+    }
+    const route=upcoming.filter(s=>targetMid&&s.calDaysDiff!=null&&s.calDaysDiff<=NEARBY_DAYS).slice(0,3);
+    available.push({artist:a.name,routeShows:route,availCount:isRange?rangeDates.length:1});
+  }
+
+  caAvailsLastResult={available,conflicted,booked,isRange,rangeDates,center,dateVal,dateEndVal};
+  btn.disabled=false;
+  statusEl.textContent='';
+  renderCaAvailsResults();
+}
+
+function renderCaAvailsResults(){
+  const r=caAvailsLastResult;
+  if(!r) return;
+  const {available,conflicted,booked,isRange,center,dateVal,dateEndVal}=r;
+  const trueAvail=isRange?available.filter(a=>a.availCount>0):available;
+
+  let html='';
+  const dateStr=dateVal?(isRange?dateVal+' – '+dateEndVal:new Date(dateVal+'T12:00:00').toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})):'Any date';
+
+  if(trueAvail.length){
+    html+='<div class="avails-section-head">Available ('+trueAvail.length+')</div>';
+    for(const {artist,routeShows,availCount} of trueAvail){
+      const a=CANADA_AVAILS_ARTISTS.find(x=>x.name===artist);
+      html+='<div class="avails-item"><div class="avails-name">'+artist+(a?'<span class="avails-guar">'+fmtGuarRange(a.min,a.max)+'</span>':'')+'</div>';
+      if(isRange&&availCount) html+='<div class="avails-status-line avails-ok">◉ '+availCount+' date'+(availCount!==1?'s':'')+' available</div>';
+      html+='</div>';
+    }
+  }
+  if(conflicted.length){
+    html+='<div class="avails-section-head avails-conflict-head">Conflicts ('+conflicted.length+')</div>';
+    for(const {artist,conflict,blockingShows,conflictType,isSoftRadius,softNote,availCount} of conflicted){
+      const a=CANADA_AVAILS_ARTISTS.find(x=>x.name===artist);
+      html+='<div class="avails-item"><div class="avails-name">'+artist+(a?'<span class="avails-guar">'+fmtGuarRange(a.min,a.max)+'</span>':'')+'</div>';
+      if(conflictType==='radius'){
+        const dist=conflict.drivingDist!=null?Math.round(conflict.drivingDist)+'mi':'~'+Math.round(haversineMiles(r.center.lat,r.center.lng,0,0))+'mi';
+        const c=conflict;
+        const dStr=c.showDate?c.showDate.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
+        const conflDist=c.drivingDist!=null?Math.round(c.drivingDist)+' mi':'est.';
+        html+='<div class="avails-status-line avails-err">⊘ Radius conflict: '+c.city+', '+c.state+' ('+conflDist+')</div>';
+        html+='<div class="avails-sub">'+dStr+'</div>';
+        if(isSoftRadius&&softNote){
+          const noteText=softNote==='all-clear'?'◎ Available and clear if radius issue is resolved':'◎ '+softNote+' if radius issue is resolved';
+          html+='<div class="avails-status-line avails-radius-clear">'+noteText+'</div>';
+        }
+      } else {
+        html+='<div class="avails-status-line avails-err">⊘ Drive conflict</div>';
+      }
+      html+='</div>';
+    }
+  }
+  if(booked.length){
+    html+='<div class="avails-section-head" style="color:#9ca3af">Booked on Date ('+booked.length+')</div>';
+    for(const {artist} of booked){
+      html+='<div class="avails-item"><div class="avails-name">'+artist+'</div>'+
+        '<div class="avails-status-line avails-err">✗ Booked</div></div>';
+    }
+  }
+  if(!html) html='<div class="empty" style="color:#6b7280;padding:30px">No artist data available.</div>';
+
+  document.getElementById('ca-avails-scroll').innerHTML =
+    '<div class="avails-meta"><span class="avails-meta-city">'+center.label+'</span><span>'+dateStr+'</span></div>'+html;
+  document.getElementById('ca-avails-summary').textContent =
+    ' — '+trueAvail.length+' avail · '+conflicted.length+' conflict · '+booked.length+' booked';
+  document.getElementById('ca-avails-output').classList.add('visible');
+}
+
+function clearCaAvailsOutput(){
+  document.getElementById('ca-avails-output').classList.remove('visible');
+  document.getElementById('ca-avails-status').textContent='';
+  document.getElementById('ca-avails-status').className='prox-status';
+  caAvailsLastResult=null;
+}
+
+function copyCaAvailsText(){
+  if(!caAvailsLastResult) return;
+  const {available,isRange}=caAvailsLastResult;
+  const trueAvail=isRange?available.filter(a=>a.availCount>0):available;
+  const lines=[];
+  for(const {artist}of trueAvail) lines.push(artist);
+  if(!lines.length){ alert('No available artists to copy.'); return; }
+  navigator.clipboard.writeText(lines.join('\n')).then(()=>{
+    const btn=document.querySelector('#ca-avails-output .avails-copy-btn');
+    if(btn){ const orig=btn.textContent; btn.textContent='✓ Copied!'; setTimeout(()=>btn.textContent=orig,2000); }
+  });
+}
+
+// ── Canada Venues (Routing) ────────────────────────────────────
+function buildCaVenueSelects(){
+  const artSel = document.getElementById('ca-venue-artist');
+  const provSel = document.getElementById('ca-venue-prov');
+  if(!artSel||!provSel) return;
+  artSel.innerHTML='<option value="">— All Artists —</option>'+
+    CANADA_ARTISTS.map(a=>`<option value="${a}">${a}</option>`).join('');
+  provSel.innerHTML='<option value="">— All Provinces —</option>'+
+    CA_PROVINCES.map(p=>`<option value="${p}">${p}</option>`).join('');
+}
+
+function renderCaVenues(){
+  if(!caG||!caProj) return;
+  d3.selectAll('#ca-map-g .ca-venue-dot').remove();
+
+  const artFilter = document.getElementById('ca-venue-artist')?.value||'';
+  const provFilter = document.getElementById('ca-venue-prov')?.value||'';
+
+  const artists = artFilter ? [artFilter] : CANADA_ARTISTS;
+  const artColors = {};
+  const palette = ['#5b9cf6','#f5a623','#00c88c','#E8112D','#b07ad4','#50b4dc','#ffa032','#64dcb4'];
+  CANADA_ARTISTS.forEach((a,i)=>artColors[a]=palette[i%palette.length]);
+
+  const allVenues = [];
+  for(const artist of artists){
+    const allData=[...(ARTIST_DATA[artist]||[]),...(ARTIST_DATA_2027[artist]||[])];
+    for(const s of allData){
+      if(provFilter && s.state!==provFilter) continue;
+      if(!CA_PROVINCES.includes(s.state)) continue;
+      allVenues.push({...s, artist, color:artColors[artist]});
+    }
+  }
+
+  const k = caCurrentTransform.k;
+  allVenues.forEach(show=>{
+    const raw = getCaShowCoordsSync(show.city, show.state);
+    if(!raw) return;
+    const xy = projectForCaMap(raw.lng, raw.lat);
+    if(!xy) return;
+    const fmtDate = show.date?(([m,d,y])=>new Date(`${y}-${m}-${d}T12:00:00`).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))(show.date.split('/')):'—';
+    const fmtAmt = show.amount&&show.amount>0?'$'+Math.round(show.amount).toLocaleString():'—';
+
+    caG.append('circle').attr('class','ca-venue-dot ca-dot')
+      .attr('cx',xy[0]).attr('cy',xy[1]).attr('r',5.5/k)
+      .attr('fill',show.color).attr('opacity',0.8).attr('stroke','#0d0f10').attr('stroke-width',0.8)
+      .on('mouseenter',function(event){
+        const tt=document.getElementById('tt');
+        tt.innerHTML='<div class="tt-name">'+show.venue+'</div>'+
+          '<div class="tt-count">'+show.city+', '+show.state+'</div>'+
+          '<div class="tt-count" style="color:'+show.color+';font-family:DM Mono,monospace;font-size:11px">'+show.artist+'</div>'+
+          '<div class="tt-count" style="font-family:DM Mono,monospace;font-size:11px;color:var(--muted)">'+fmtDate+'</div>'+
+          '<div class="tt-count" style="font-family:DM Mono,monospace;font-size:11px;color:#8fa8b2">'+fmtAmt+'</div>';
+        tt.style.display='block';
+        const ck=caCurrentTransform.k;
+        d3.select(this).attr('r',8/ck).attr('opacity',1);
+        moveTT(event);
+      })
+      .on('mousemove',function(event){moveTT(event);})
+      .on('mouseleave',function(){
+        hideTT();
+        const ck=caCurrentTransform.k;
+        d3.select(this).attr('r',5.5/ck).attr('opacity',0.8);
+      });
+  });
+
+  // Legend
+  const artInView = artFilter ? [artFilter] : CANADA_ARTISTS.filter(a=>allVenues.some(v=>v.artist===a));
+  const leg=document.getElementById('ca-legend');
+  document.getElementById('ca-leg-title').textContent='Venues ('+allVenues.length+')';
+  document.getElementById('ca-leg-body').innerHTML=
+    artInView.slice(0,6).map(a=>'<div class="ca-leg-row"><span class="ca-leg-dot" style="background:'+artColors[a]+'"></span>'+a+'</div>').join('');
+  leg.style.display='block';
+
+  // Venue list in sidebar
+  const listEl=document.getElementById('ca-venue-list');
+  const countEl=document.getElementById('ca-venues-count');
+  if(!listEl) return;
+  if(!allVenues.length){ listEl.innerHTML='<div style="padding:12px;font-family:DM Mono,monospace;font-size:10px;color:var(--muted)">No venues found.</div>'; countEl.textContent=''; return; }
+  countEl.textContent=allVenues.length+' shows';
+  countEl.className='prox-status ok';
+  listEl.innerHTML=allVenues.slice(0,80).map(v=>{
+    const fmtDate2=v.date?(([m,d,y])=>new Date(`${y}-${m}-${d}T12:00:00`).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}))(v.date.split('/')):'—';
+    const fmtAmt2=v.amount&&v.amount>0?'$'+Math.round(v.amount).toLocaleString():'—';
+    return '<div class="ca-venue-item">'+
+      '<div class="ca-venue-name">'+v.venue+'</div>'+
+      '<div class="ca-venue-meta">'+v.city+', '+v.state+' · '+fmtDate2+' · '+fmtAmt2+'</div>'+
+      '<div class="ca-venue-province">'+v.artist+'</div>'+
+      '</div>';
+  }).join('');
+}
+
+// ── Build artist dropdowns ─────────────────────────────────────
+function buildCaArtistDropdowns(){
+  const rcSel = document.getElementById('ca-rc-artist');
+  if(rcSel) rcSel.innerHTML='<option value="">— Select Artist —</option>'+
+    CANADA_ARTISTS.map(a=>`<option value="${a}">${a}</option>`).join('');
+  buildCaVenueSelects();
+}
+
+// ── Hook into setAppMode ───────────────────────────────────────
+(function(){
+  const _prev = window.setAppMode;
+  window.setAppMode = function(mode){
+    _prev(mode);
+    const page = document.getElementById('canada-page');
+    const tab  = document.getElementById('tab-canada');
+    if(!page) return;
+    if(mode==='canada'){
+      page.classList.add('visible');
+      if(tab) tab.classList.add('active');
+      requestAnimationFrame(function(){
+        if(!caProj && !_caMapLoading) initCanadaMap();
+        buildCaArtistDropdowns();
+        if(caMode==='venues' && caProj) renderCaVenues();
+      });
+    } else {
+      page.classList.remove('visible');
+      if(tab) tab.classList.remove('active');
+    }
+  };
+  // Re-render on resize (re-use cached GeoJSON, just reproject)
+  window.addEventListener('resize', function(){
+    if(typeof appMode !== 'undefined' && appMode==='canada' && !_caMapLoading){
+      caProj = null; caPathFn = null; _caMapLoading = false;
+      requestAnimationFrame(initCanadaMap);
+    }
+  });
+})();
+</script>
 </body>
 </html>
